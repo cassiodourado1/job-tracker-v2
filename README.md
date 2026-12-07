@@ -33,14 +33,14 @@ assistido para antes do envio. Sugestões de status por IA precisam de confirma�
 
 | Área | O que oferece | Integração necessária |
 | --- | --- | --- |
-| Vagas | Busca em várias fontes, filtros, relevância por código, agrupamento de anúncios, salvar e descartar | Nenhuma; alertas do LinkedIn dependem do email |
+| Vagas | Busca em várias fontes, filtros (inclusive aderência mínima), relevância por código, porcentagem de match calculada por código, agrupamento de anúncios, salvar e descartar | Nenhuma; alertas do LinkedIn dependem do email |
 | Mercado | Vagas por período, fonte, empresa, tecnologia e modalidade | Nenhuma |
 | Candidaturas | Cadastro, status, histórico, notas e cópia do currículo registrado como enviado | Nenhuma |
 | Currículo | Edição estruturada, importação do arquivo exportado pelo LinkedIn e impressão em PDF | Nenhuma; importação de PDF usa Claude |
 | Hoje | Pendências de email, prazos e lembretes de follow-up | Gmail para os recursos de email |
 | Emails | Leitura de um rótulo dedicado e vínculo com candidaturas | Gmail via IMAP |
 | Métricas | Funil, tempo até a primeira resposta e aproveitamento por fonte | Nenhuma |
-| Assistência por IA | Extração de vaga por link, sugestões de status, resolução de emails, aderência, currículo adaptado, preparação para entrevista e respostas de formulário | API da Anthropic, com crédito |
+| Assistência por IA | Extração de vaga por link, sugestões de status, resolução de emails, aderência com análise por Claude (a alternativa sem IA é o [veredito por código](docs/guia-de-uso.md#veredito-por-código)), currículo adaptado, preparação para entrevista e respostas de formulário | API da Anthropic, com crédito |
 | Preenchimento assistido | Preenche campos reconhecidos em um navegador visível, sem enviar | Navegador Chromium |
 | Agente diário | Procura vagas novas todo dia e as deixa na Seleção do agente, sem IA por padrão | Nenhuma por padrão; agendamento no macOS. A análise automática por IA é opcional (`--com-ia`) |
 
@@ -229,6 +229,8 @@ ser incluídos em commits ou anexados a issues.
 npm run build:shared                 # recompila os contratos
 npm run build                        # compila os três pacotes
 npm test -w recruiter-backend         # testes unitários da API
+npm test -w recruiter-frontend        # testes das telas e das funções de aderência (Vitest)
+npm run test:agente                   # testes do agente diário e do importador do Sol
 npm run lint                         # atenção: o lint do backend aplica --fix
 npm run db:migrate                   # gera migration após alterar o schema
 npm run db:studio                    # abre o Prisma Studio

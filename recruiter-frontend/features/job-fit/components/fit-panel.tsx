@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import type { GapSeverity, StoredJobFit } from "@recruit/shared";
 import { analyzeJobFitAction } from "@/features/job-fit/actions";
 import { VERDICT_LABEL, VERDICT_TONE } from "@/features/job-fit/components/verdict";
+import { matchFromStored } from "@/features/job-fit/match";
 
 /**
  * Aderência entre esta vaga e o seu currículo, pelo Claude.
@@ -25,6 +26,7 @@ export function FitPanel({
   const [fit, setFit] = useState<StoredJobFit | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const match = fit ? matchFromStored(fit) : null;
 
   const analyze = () => {
     setError(null);
@@ -76,6 +78,14 @@ export function FitPanel({
             >
               Aderência {VERDICT_LABEL[fit.verdict]}
             </span>
+            {match !== null && (
+              <span
+                className="self-start text-xs font-semibold text-sky-700 dark:text-sky-400"
+                title="Pontos fortes verificados sobre pontos fortes verificados + lacunas, da análise guardada"
+              >
+                {match}% de match
+              </span>
+            )}
             <p className="text-sm">{fit.summary}</p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {fit.origin === "agente"
