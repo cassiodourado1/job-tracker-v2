@@ -48,7 +48,9 @@ describe('SmartRecruitersSource', () => {
       .mockResolvedValueOnce({ totalFound: 150, content: full })
       .mockResolvedValueOnce({ totalFound: 150, content: [posting('x')] });
 
-    const results = await new SmartRecruitersSource(['empresa-exemplo']).fetch();
+    const results = await new SmartRecruitersSource([
+      'empresa-exemplo',
+    ]).fetch();
 
     expect(fetchJson).toHaveBeenCalledTimes(2);
     expect(String(fetchJson.mock.calls[1][0])).toContain('offset=100');
@@ -60,7 +62,10 @@ describe('SmartRecruitersSource', () => {
       .mockRejectedValueOnce(new Error('A API respondeu 404'))
       .mockResolvedValueOnce({ totalFound: 1, content: [posting('ok')] });
 
-    const results = await new SmartRecruitersSource(['empresa-fora', 'empresa-exemplo']).fetch();
+    const results = await new SmartRecruitersSource([
+      'empresa-fora',
+      'empresa-exemplo',
+    ]).fetch();
 
     expect(results).toHaveLength(1);
   });
@@ -72,7 +77,9 @@ describe('SmartRecruitersSource', () => {
       companies: [{ platform: 'smartrecruiters', slug: 'OutraEmpresa' }],
     });
 
-    expect(String(fetchJson.mock.calls[0][0])).toContain('/companies/OutraEmpresa/');
+    expect(String(fetchJson.mock.calls[0][0])).toContain(
+      '/companies/OutraEmpresa/',
+    );
   });
 });
 
@@ -94,7 +101,12 @@ describe('toResult', () => {
 
   it('marca como remota quando a API diz que é', () => {
     expect(
-      toResult(posting('1', { location: { city: null, region: null, country: 'br', remote: true } }), 'empresa-exemplo')?.workModel,
+      toResult(
+        posting('1', {
+          location: { city: null, region: null, country: 'br', remote: true },
+        }),
+        'empresa-exemplo',
+      )?.workModel,
     ).toBe('remoto');
   });
 

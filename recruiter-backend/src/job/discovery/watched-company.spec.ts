@@ -9,8 +9,16 @@ describe('watchedCompanyFromUrl', () => {
     ['https://job-boards.greenhouse.io/acme/jobs/1', 'greenhouse', 'acme'],
     ['https://jobs.lever.co/acme', 'lever', 'acme'],
     ['https://jobs.ashbyhq.com/acme/abc', 'ashby', 'acme'],
-    ['https://careers.smartrecruiters.com/empresa-exemplo/brazil', 'smartrecruiters', 'empresa-exemplo'],
-    ['https://jobs.smartrecruiters.com/empresa-exemplo/744000165240049', 'smartrecruiters', 'empresa-exemplo'],
+    [
+      'https://careers.smartrecruiters.com/empresa-exemplo/brazil',
+      'smartrecruiters',
+      'empresa-exemplo',
+    ],
+    [
+      'https://jobs.smartrecruiters.com/empresa-exemplo/744000165240049',
+      'smartrecruiters',
+      'empresa-exemplo',
+    ],
     ['https://ciandt.com/br/pt-br/carreiras', 'lever', 'ciandt'],
     [
       'https://acme.wd103.myworkdayjobs.com/AcmeCareers',

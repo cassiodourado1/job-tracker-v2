@@ -189,9 +189,9 @@ https://br.linkedin.com/jobs/view/data-engineer-4497522352
   it('mapeia o nível pelo label quando a classificação não traz a senioridade', () => {
     const body = `## Company\n\nAcme\n\n## Job title\n\nEngenheiro\n\n## Original posting and application\n\nhttps://boards.greenhouse.io/acme/jobs/9\n`;
 
-    expect(
-      toResult(issue(1, { body, labels: ['level:mid'] }))?.seniority,
-    ).toBe('pleno');
+    expect(toResult(issue(1, { body, labels: ['level:mid'] }))?.seniority).toBe(
+      'pleno',
+    );
   });
 
   it('reconhece contrato PJ quando a issue diz contract', () => {

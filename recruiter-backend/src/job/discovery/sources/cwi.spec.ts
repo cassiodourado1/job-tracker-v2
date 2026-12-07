@@ -4,12 +4,7 @@ import { parseListing } from './cwi';
  * Fixtures SINTÉTICAS, com a forma do card da página de oportunidades. Títulos
  * e links são inventados.
  */
-function card(
-  area: string,
-  id: number,
-  text: string,
-  pills: string[],
-): string {
+function card(area: string, id: number, text: string, pills: string[]): string {
   const pillsHtml = pills
     .map((pill) => `<span class="pills__pill">${pill}</span>`)
     .join('\n');
@@ -70,7 +65,9 @@ describe('parseListing', () => {
   });
 
   it('decodifica entidades HTML no título', () => {
-    const html = card('desenvolvimento', 3, 'Engenheiro &amp; Dados', ['Remoto']);
+    const html = card('desenvolvimento', 3, 'Engenheiro &amp; Dados', [
+      'Remoto',
+    ]);
 
     expect(parseListing(html)[0].title).toBe('Engenheiro & Dados');
   });

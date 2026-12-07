@@ -5,16 +5,18 @@ import { parseListing } from './tessa';
  * são inventados.
  */
 function article(slug: string, title: string, badge: string | null): string {
-  const badgeHtml = badge
-    ? `<p class="cap-badge self-start">${badge}</p>`
-    : '';
+  const badgeHtml = badge ? `<p class="cap-badge self-start">${badge}</p>` : '';
 
   return `<article class="flex flex-col"><div class="p-6">${badgeHtml}<h2 class="mt-3.5"><a class="hover:underline" href="/vagas/${slug}">${title}</a></h2><p><time dateTime="2026-11-19T16:50:07.274Z">Atualizada em 19 de novembro de 2026</time></p></div></article>`;
 }
 
 describe('parseListing (Tessa Talent)', () => {
   it('lê título, modalidade e link absoluto de cada card', () => {
-    const html = article('desenvolvedor-react-senior', 'Desenvolvedor React Sênior', 'Remoto');
+    const html = article(
+      'desenvolvedor-react-senior',
+      'Desenvolvedor React Sênior',
+      'Remoto',
+    );
 
     expect(parseListing(html)).toEqual([
       expect.objectContaining({

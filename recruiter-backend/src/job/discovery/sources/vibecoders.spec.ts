@@ -4,7 +4,9 @@ import { balancedObject, readVagas, toResult } from './vibecoders';
  * Fixtures SINTÉTICAS, com a forma do payload de renderização da listagem.
  * Empresas, títulos e códigos são inventados.
  */
-function vaga(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function vaga(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
     codigo: 'abc12',
     cargo: 'Desenvolvedor front-end pleno',
@@ -24,20 +26,26 @@ function vaga(overrides: Record<string, unknown> = {}): Record<string, unknown> 
 /** Embrulha objetos no formato do `self.__next_f.push`, com aspas escapadas. */
 function page(objects: Record<string, unknown>[]): string {
   const text = objects.map((obj) => JSON.stringify(obj)).join(',');
-  const escaped = JSON.stringify(`5:["$","div",null,{"itens":[${text}]}]`).slice(1, -1);
+  const escaped = JSON.stringify(
+    `5:["$","div",null,{"itens":[${text}]}]`,
+  ).slice(1, -1);
 
   return `<html><script>self.__next_f.push([1,"${escaped}"])</script></html>`;
 }
 
 describe('readVagas', () => {
   it('lê os objetos de vaga do payload', () => {
-    const vagas = readVagas(page([vaga({ codigo: 'x1' }), vaga({ codigo: 'x2' })]));
+    const vagas = readVagas(
+      page([vaga({ codigo: 'x1' }), vaga({ codigo: 'x2' })]),
+    );
 
     expect(vagas.map((v) => v.codigo)).toEqual(['x1', 'x2']);
   });
 
   it('não repete a mesma vaga', () => {
-    const vagas = readVagas(page([vaga({ codigo: 'x1' }), vaga({ codigo: 'x1' })]));
+    const vagas = readVagas(
+      page([vaga({ codigo: 'x1' }), vaga({ codigo: 'x1' })]),
+    );
 
     expect(vagas).toHaveLength(1);
   });
@@ -61,7 +69,13 @@ describe('balancedObject', () => {
 
 describe('toResult', () => {
   it('monta o resultado com o link pelo nível e pelo código', () => {
-    const result = toResult(vaga({ codigo: 'q9z', nivel: 'senior', cargo: 'Dev Sênior Java' }) as never);
+    const result = toResult(
+      vaga({
+        codigo: 'q9z',
+        nivel: 'senior',
+        cargo: 'Dev Sênior Java',
+      }) as never,
+    );
 
     expect(result).toMatchObject({
       company: 'Empresa Exemplo',
@@ -75,13 +89,17 @@ describe('toResult', () => {
   });
 
   it('prioriza o título sobre o campo de nível', () => {
-    const result = toResult(vaga({ nivel: 'junior', cargo: 'Desenvolvedor pleno' }) as never);
+    const result = toResult(
+      vaga({ nivel: 'junior', cargo: 'Desenvolvedor pleno' }) as never,
+    );
 
     expect(result?.seniority).toBe('pleno');
   });
 
   it('usa o nível quando o título não diz a senioridade', () => {
-    const result = toResult(vaga({ nivel: 'junior', cargo: 'Analista de suporte' }) as never);
+    const result = toResult(
+      vaga({ nivel: 'junior', cargo: 'Analista de suporte' }) as never,
+    );
 
     expect(result?.seniority).toBe('junior');
   });
@@ -92,15 +110,25 @@ describe('toResult', () => {
   });
 
   it('mapeia híbrido e presencial', () => {
-    expect(toResult(vaga({ modalidade: 'Híbrido' }) as never)?.workModel).toBe('hibrido');
-    expect(toResult(vaga({ modalidade: 'Presencial' }) as never)?.workModel).toBe('presencial');
+    expect(toResult(vaga({ modalidade: 'Híbrido' }) as never)?.workModel).toBe(
+      'hibrido',
+    );
+    expect(
+      toResult(vaga({ modalidade: 'Presencial' }) as never)?.workModel,
+    ).toBe('presencial');
   });
 
   it('extrai tecnologias do texto, com vocabulário fechado', () => {
     const result = toResult(
-      vaga({ cargo: 'Dev React', requisitos: 'Experiência com TypeScript', desejaveis: null }) as never,
+      vaga({
+        cargo: 'Dev React',
+        requisitos: 'Experiência com TypeScript',
+        desejaveis: null,
+      }) as never,
     );
 
-    expect(result?.stack).toEqual(expect.arrayContaining(['React', 'TypeScript']));
+    expect(result?.stack).toEqual(
+      expect.arrayContaining(['React', 'TypeScript']),
+    );
   });
 });
