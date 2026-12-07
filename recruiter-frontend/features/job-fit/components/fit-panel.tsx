@@ -78,7 +78,11 @@ export function FitPanel({
             </span>
             <p className="text-sm">{fit.summary}</p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              {fit.origin === "agente" ? "Analisada pelo agente diário" : "Analisada"}{" "}
+              {fit.origin === "agente"
+                ? "Analisada pelo agente diário"
+                : fit.origin === "sol"
+                  ? "Analisada pelo Sol"
+                  : "Analisada"}{" "}
               em {formatWhen(fit.analyzedAt)}.
             </p>
           </div>

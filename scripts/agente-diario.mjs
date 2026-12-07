@@ -14,6 +14,12 @@
  * adaptado automático pede outra opção, `--com-curriculo`. Esse caminho
  * gastou todo o crédito em 19/11 sem achar uma vaga boa: por isso é opt-in.
  *
+ * Análise do Sol: o Sol roda a análise fora do app e deixa um arquivo em
+ * ~/agente-vagas/sol-analises-AAAA-MM-DD.json. `scripts/sol-import.mjs` lê
+ * esse arquivo, salva as vagas com origem "sol" e grava a análise de cada uma,
+ * que aparece na Seleção com o selo "Sol". Este script não muda com isso: o
+ * modo sem IA continua salvando as vagas encontradas sem análise.
+ *
  * O que ele NUNCA faz: candidatar, enviar formulário, descartar vaga, mudar
  * status de candidatura ou acessar o LinkedIn (§5).
  *

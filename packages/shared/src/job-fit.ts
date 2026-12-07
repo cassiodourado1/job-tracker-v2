@@ -9,8 +9,11 @@ import { z } from 'zod';
  * que já interessou, com o currículo inteiro no contexto (funcionalidade 4).
  */
 
-/** Quem pediu a análise: o agente diário ou você, na tela. */
-export const fitOriginSchema = z.enum(['agente', 'tela']);
+/**
+ * Quem fez a análise: o agente diário, o Sol (a busca local que roda fora do
+ * app, sem chamar modelo pago) ou você, na tela.
+ */
+export const fitOriginSchema = z.enum(['agente', 'sol', 'tela']);
 export type FitOrigin = z.infer<typeof fitOriginSchema>;
 
 export const jobFitRequestSchema = z.strictObject({
@@ -67,3 +70,18 @@ export const storedJobFitSchema = jobFitSchema.extend({
 });
 
 export type StoredJobFit = z.infer<typeof storedJobFitSchema>;
+
+
+/**
+ * Análise que chega de fora do app (o Sol, pelo importador). Não chama modelo:
+ * o servidor só confere os trechos contra o currículo e grava. `fit` segue o
+ * mesmo formato de `jobFitSchema`; o campo `verified` que vier no arquivo é
+ * ignorado e recalculado aqui.
+ */
+export const solFitRequestSchema = z.strictObject({
+  profileId: z.string().min(1),
+  jobId: z.string().min(1),
+  fit: jobFitSchema,
+});
+
+export type SolFitRequest = z.infer<typeof solFitRequestSchema>;

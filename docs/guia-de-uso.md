@@ -502,6 +502,35 @@ acompanhe o gasto no [console da Anthropic](https://console.anthropic.com/).
 
 O log e a memória do agente ficam em `~/agente-vagas`, fora do projeto.
 
+## Análise do Sol
+
+O Sol é a busca diária que roda fora do app, às 8h, e faz a análise de
+aderência sem chamar a Anthropic. O resultado entra no app pelo importador,
+e aparece na Seleção do agente com o selo **Sol**, junto das vagas do agente.
+
+O fluxo tem quatro passos:
+
+1. O Sol busca e analisa as vagas, e deixa um arquivo em
+   `~/agente-vagas/sol-analises-AAAA-MM-DD.json`.
+2. Você roda o importador: `node scripts/sol-import.mjs` (ou com a data:
+   `node scripts/sol-import.mjs 2026-12-07`).
+3. O importador salva cada vaga com origem `sol` e grava a análise dela. A
+   análise passa por uma conferência: cada trecho citado precisa existir no
+   seu currículo. Análise com trecho inventado é recusada inteira.
+4. O arquivo vai para `~/agente-vagas/processados/`, e o que aconteceu fica em
+   `~/agente-vagas/importacao-sol.log`.
+
+Entrada que não passa na validação (veredito fora de `forte | boa | parcial |
+fraca`, link que não é http, trecho que não existe no currículo) vai para o
+log e é pulada. As outras entradas do mesmo arquivo seguem normalmente.
+
+O importador só fala com `127.0.0.1:3333`. Não candidata, não envia nada,
+não muda status e não acessa o LinkedIn. O endpoint que ele usa
+(`POST /job-fit/sol`) não chama modelo, então funciona sem chave da Anthropic.
+
+O modo sem IA do agente diário (`scripts/agente-diario.mjs`) não muda com
+isso: ele continua salvando as vagas encontradas sem análise.
+
 ## Problemas comuns
 
 <details>

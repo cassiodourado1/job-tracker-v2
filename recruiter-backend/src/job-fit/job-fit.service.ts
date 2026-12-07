@@ -16,6 +16,7 @@ import {
   Logger,
   NotFoundException,
   ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -23,6 +24,7 @@ import {
   resumeSchema,
   type CareerHistory,
   type FitOrigin,
+  type JobFit,
   type StoredJobFit,
 } from '@recruit/shared';
 import { isResumeEmpty, renderResume } from '../answers/answer-plan';
@@ -153,6 +155,87 @@ export class JobFitService {
       ...content.data,
       analyzedAt: row.analyzedAt.toISOString(),
       origin: row.origin,
+    };
+  }
+
+  /**
+   * Grava a análise que o Sol fez fora do app. Não chama modelo: o servidor
+   * só confere os trechos citados contra o currículo, como nas análises pagas.
+   *
+   * Um trecho que não existe no currículo rejeita a análise inteira. Diferente
+   * do que se faz com a análise do modelo (que marca e deixa você decidir),
+   * aqui o texto veio de fora: não se grava experiência que a tela depois
+   * mostra como verificada.
+   */
+  async saveSolFit(
+    profileId: string,
+    jobId: string,
+    fit: JobFit,
+  ): Promise<StoredJobFit> {
+    const [resumeText, history, job] = await Promise.all([
+      this.resumeOf(profileId),
+      loadCareerHistory(this.prisma, profileId),
+      this.prisma.job.findUnique({
+        where: { id: jobId },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!job) {
+      throw new NotFoundException({
+        error: 'Not Found',
+        message: 'Vaga não encontrada',
+      });
+    }
+
+    const checked = finalizeFit(
+      {
+        verdict: fit.verdict,
+        summary: fit.summary,
+        strengths: fit.strengths.map(({ requirement, evidence }) => ({
+          requirement,
+          evidence,
+        })),
+        gaps: fit.gaps,
+      },
+      resumeText,
+      history,
+    );
+
+    const unverified = checked.strengths
+      .filter((item) => !item.verified)
+      .map((item) => item.evidence);
+
+    if (unverified.length > 0) {
+      throw new UnprocessableEntityException({
+        error: 'Unprocessable Entity',
+        message:
+          'A análise cita trechos que não existem no currículo. Nada foi gravado.',
+        issues: unverified,
+      });
+    }
+
+    const saved = await this.prisma.jobFitAnalysis.upsert({
+      where: { profileId_jobId: { profileId, jobId } },
+      create: {
+        profileId,
+        jobId,
+        verdict: checked.verdict,
+        content: checked,
+        origin: 'sol',
+      },
+      update: {
+        verdict: checked.verdict,
+        content: checked,
+        origin: 'sol',
+        analyzedAt: new Date(),
+      },
+    });
+
+    return {
+      ...checked,
+      analyzedAt: saved.analyzedAt.toISOString(),
+      origin: saved.origin,
     };
   }
 
