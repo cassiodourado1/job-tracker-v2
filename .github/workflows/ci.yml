@@ -54,3 +54,7 @@ jobs:
       - name: Frontend — lint
         working-directory: recruiter-frontend
         run: npx eslint
+
+      - name: Frontend — testes
+        working-directory: recruiter-frontend
+        run: npm test
