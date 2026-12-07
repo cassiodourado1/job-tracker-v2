@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { importFile, shapeProblem } from '../sol-import.mjs';
 
 // Dados SINTÉTICOS: empresas e links inventados, no formato do arquivo do Sol.
@@ -293,6 +295,26 @@ test('arquivo que não existe é reportado como não encontrado, não como JSON 
     const { api } = fakeApi();
     const summary = await importFile({ api, profileId: 'perfil', file: amb.file, processedDir: amb.processados, logFile: amb.log });
     assert.equal(summary.reason, 'arquivo não encontrado');
+  } finally {
+    await amb.limpar();
+  }
+});
+
+test('sem arquivo do dia, o importador avisa e sai com erro, sem falar com a API', async () => {
+  const amb = await ambiente();
+  try {
+    // HOME vazio: o importador procura ~/agente-vagas/ e não acha nada.
+    const script = fileURLToPath(new URL('../sol-import.mjs', import.meta.url));
+    const resultado = spawnSync(process.execPath, [script, '2000-01-01'], {
+      env: { ...process.env, HOME: amb.dir },
+      encoding: 'utf8',
+    });
+
+    assert.equal(resultado.status, 1);
+    assert.match(resultado.stderr, /Nenhum arquivo de análise do Sol encontrado em ~\/agente-vagas\/ — nada importado/);
+    assert.match(resultado.stderr, /agente externo Sol na busca diária, em ~\/agente-vagas\/sol-analises-AAAA-MM-DD\.json/);
+    assert.match(resultado.stderr, /Quem não usa o Sol não precisa desse arquivo: o app funciona sem ele/);
+    assert.doesNotMatch(resultado.stdout, /Importadas/);
   } finally {
     await amb.limpar();
   }

@@ -43,6 +43,7 @@
  *   - Não grava nada no repositório: o log e os arquivos ficam em ~/agente-vagas/.
  */
 import { readFile, rename, mkdir, appendFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -245,6 +246,19 @@ async function main() {
   }
 
   const file = join(DATA_DIR, `sol-analises-${dateArg}.json`);
+
+  // Sem arquivo, não há o que importar: dizer isso com erro, e não como um
+  // resumo "0 importadas" que parece sucesso.
+  if (!existsSync(file)) {
+    console.error([
+      'Nenhum arquivo de análise do Sol encontrado em ~/agente-vagas/ — nada importado.',
+      'O JSON é gerado pelo agente externo Sol na busca diária, em ~/agente-vagas/sol-analises-AAAA-MM-DD.json.',
+      'Quem não usa o Sol não precisa desse arquivo: o app funciona sem ele, só não terá análises do Sol.',
+    ].join('\n'));
+    process.exitCode = 1;
+    return;
+  }
+
   const profileId = await defaultProfileId();
   const summary = await importFile({ profileId, file });
 
