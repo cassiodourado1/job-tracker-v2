@@ -57,9 +57,11 @@ Claude compara uma vaga específica com seu currículo e histórico profissional
 
 | | |
 | --- | --- |
-| ![Seleção do agente](docs/images/selecao-do-agente.webp) **Seleção do agente**: vagas que o agente encontrou, para você escolher quais analisar; as analisadas mostram veredito, resumo e currículo adaptado | ![Aderência ao currículo](docs/images/aderencia.webp) **Aderência**: o que você já mostra, o que falta e como contornar |
+| ![Busca filtrada por aderência](docs/images/match-4-filtrada.png) **Busca filtrada por aderência**: só as vagas acima do mínimo, com a porcentagem de match em cada card | ![Aderência ao currículo](docs/images/aderencia.webp) **Aderência**: o que você já mostra, o que falta e como contornar |
 | ![Currículo adaptado e preparação para entrevista](docs/images/curriculo-e-entrevista.webp) **Currículo adaptado e preparação para entrevista** | ![Hoje](docs/images/hoje.webp) **Hoje**: convites, testes e pendências com prazo, e follow-ups |
-| ![Filtros da busca](docs/images/busca-filtros.webp) **Busca**: termos, empresas acompanhadas e filtros de título | ![Mercado](docs/images/mercado.webp) **Mercado**: vagas por fonte, dia, empresa e tecnologia |
+| ![Filtros da busca](docs/images/match-3-75.png) **Filtros da busca**: termos, empresas acompanhadas, filtros de título e aderência mínima | ![Mercado](docs/images/mercado.webp) **Mercado**: vagas por fonte, dia, empresa e tecnologia |
+
+![Filtro de aderência mínima funcionando](docs/images/match-filter.gif)
 
 As telas usam um perfil com dados demonstrativos. Veja [cada tela e seus comandos](docs/guia-de-uso.md#o-menu-tela-por-tela).
 
