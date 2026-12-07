@@ -34,6 +34,10 @@ alertas do LinkedIn que chegam por email.
   tela avisa enquanto ele estiver ativo, com um *limpar* ao lado.
 - **Ordenar**: mais recentes (o padrão: vaga nova tem menos concorrência),
   relevância para o seu currículo, empresa ou cargo.
+- **Porcentagem de match** em cada card, como "72% de match · por código".
+  É a parte das tecnologias da vaga que o seu currículo cita, calculada na
+  tela, sem IA e sem gravar nada. É aproximada: não entende nível nem tempo
+  de experiência. Aparece só com o currículo preenchido.
 - **Já tem o link de uma vaga? Extrair de um link** 🔑: cole o endereço e o
   Claude lê a página e preenche a vaga para você revisar e salvar.
 - Clique no **nome da empresa** num card para ver só as vagas dela. Anúncios
@@ -55,6 +59,11 @@ Cada card tem quatro botões:
 
 - **Termos de busca**: o que os portais procuram (até 6). Sem "front-end"
   aqui, vaga de front-end nem entra na lista.
+- **Aderência mínima**: régua de 0 a 100%. Com um mínimo marcado, só ficam as
+  vagas com porcentagem de match igual ou acima dele; vaga sem porcentagem
+  calculável some. O valor não vai para o seu perfil, e a régua fica
+  desabilitada sem currículo preenchido. Aplicar reinicia a busca, como os
+  outros filtros.
 - **Empresas acompanhadas**: cole o endereço da página de vagas da empresa e
   todas as vagas dela entram, não só as que casam com os termos. A
   plataforma é reconhecida na hora (veja [a tabela](#empresas-acompanhadas-na-descoberta)).
@@ -103,7 +112,9 @@ profissional e, quando preenchido, o histórico profissional.
 - **Aderência ao seu currículo** 🔑: o veredito (forte, boa, parcial ou
   fraca), o que você já mostra, com o trecho do currículo que prova, e o que
   falta, com como contornar. Trecho que o servidor não acha no currículo vem
-  marcado como *confira*. A análise fica guardada: ao voltar à página ela já
+  marcado como *confira*. O painel também mostra a porcentagem de match: os
+  pontos fortes verificados sobre os pontos fortes verificados mais as
+  lacunas. A análise fica guardada: ao voltar à página ela já
   está lá, e **Analisar de novo** substitui. É a chamada mais cara do app.
 - **Currículo para esta vaga** 🔑: **Adaptar** reescreve o resumo e as
   experiências para destacar o que a vaga pede e reordena as habilidades. A proposta deve se apoiar no currículo e no histórico profissional; o que
@@ -552,6 +563,10 @@ compara a vaga com o currículo inteiro.
 - Não precisa de chave da Anthropic e não gasta nada. A análise aparece na
   Seleção com o selo "Código", e no painel da vaga como "Analisada por código
   (sem IA)".
+
+O card da busca mostra uma porcentagem de match pela mesma contagem de pontos
+fortes e lacunas, feita na tela e sem guardar nada. Ela não gera o veredito:
+só o número.
 
 ## Problemas comuns
 
