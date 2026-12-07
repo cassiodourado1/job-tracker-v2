@@ -1,6 +1,10 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { jobFitRequestSchema } from '@recruit/shared';
-import type { JobFitRequest, StoredJobFit } from '@recruit/shared';
+import { jobFitRequestSchema, solFitRequestSchema } from '@recruit/shared';
+import type {
+  JobFitRequest,
+  SolFitRequest,
+  StoredJobFit,
+} from '@recruit/shared';
 import { ProfileExistsPipe } from '../common/pipes/profile-exists.pipe';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { JobFitService } from './job-fit.service';
@@ -15,6 +19,17 @@ export class JobFitController {
     @Body(new ZodValidationPipe(jobFitRequestSchema)) input: JobFitRequest,
   ): Promise<StoredJobFit> {
     return this.jobFit.analyze(input.profileId, input.jobId, input.origin);
+  }
+
+  /**
+   * Análise feita pelo Sol, gravada sem chamar modelo. Sem `ANTHROPIC_API_KEY`
+   * continua funcionando: não há chamada paga aqui.
+   */
+  @Post('sol')
+  saveSol(
+    @Body(new ZodValidationPipe(solFitRequestSchema)) input: SolFitRequest,
+  ): Promise<StoredJobFit> {
+    return this.jobFit.saveSolFit(input.profileId, input.jobId, input.fit);
   }
 
   /**

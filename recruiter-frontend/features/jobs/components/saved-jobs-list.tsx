@@ -61,11 +61,16 @@ const VERDICT_ORDER: Record<FitVerdict, number> = {
   fraca: 3,
 };
 
+/** O agente diário e o Sol são a mesma fila: o que eles acham entra na Seleção. */
+function isAgentOrigin(origin: string | null | undefined): boolean {
+  return origin === "agente" || origin === "sol";
+}
+
 function inView(item: SavedJob, view: View): boolean {
   switch (view) {
     case "agente":
       return (
-        (item.origin === "agente" || item.fit?.origin === "agente") &&
+        (isAgentOrigin(item.origin) || isAgentOrigin(item.fit?.origin)) &&
         !item.application
       );
     case "pendentes":
@@ -243,8 +248,18 @@ function SavedCard({
                     Candidatura: {application.status}
                   </span>
                 )}
+                {fit.origin === "sol" && (
+                  <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-semibold text-violet-800 dark:bg-violet-950 dark:text-violet-300">
+                    Sol
+                  </span>
+                )}
                 <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {fit.origin === "agente" ? "pelo agente" : "por você"} em{" "}
+                  {fit.origin === "agente"
+                    ? "pelo agente"
+                    : fit.origin === "sol"
+                      ? "pelo Sol"
+                      : "por você"}{" "}
+                  em{" "}
                   {new Date(fit.analyzedAt).toLocaleDateString("pt-BR", {
                     timeZone: "America/Sao_Paulo",
                     day: "2-digit",

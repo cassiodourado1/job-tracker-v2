@@ -391,6 +391,7 @@ enum FitVerdict {
 
 enum FitOrigin {
   agente
+  sol
   tela
 }
 

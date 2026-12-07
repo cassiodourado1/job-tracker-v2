@@ -164,6 +164,8 @@ app quais analisar. A análise automática só roda com a opção explícita
 `--com-curriculo`. O `--teto` limita a **quantidade** de análises por execução,
 não o valor em dinheiro. A triagem por título tem foco em front-end/web.
 
+A [análise pelo Sol](docs/guia-de-uso.md#análise-do-sol) é **opcional**. Ela depende de um agente externo, que você executa por conta própria, e que deixa um arquivo JSON em `~/agente-vagas/`. Sem esse arquivo, o app funciona igual: nada disso é necessário para usar a ferramenta. Não é uma integração da Muse no produto: o app não fala com a Muse nem com o Sol, só lê o arquivo que o agente gerou. Os exemplos do guia usam dados sintéticos.
+
 ## Arquitetura
 
 Monorepo TypeScript com npm workspaces:
