@@ -34,6 +34,12 @@ const LABELS: Record<string, string> = {
   ashby: "Ashby",
   "portais-br": "Portais BR",
   rebase: "Rebase Jobs",
+  "github-velrino": "velrino/jobs",
+  jobradar: "JobRadar",
+  cwi: "CWI",
+  tessa: "Tessa Talent",
+  vibecoders: "Vibe Coders",
+  smartrecruiters: "SmartRecruiters",
   [OTHER]: "Outras",
 };
 

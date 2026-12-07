@@ -24,6 +24,12 @@ import { NerdinSource } from './sources/nerdin';
 import { RemotarSource } from './sources/remotar';
 import { CompanyPagesSource } from './sources/company-pages';
 import { RebaseJobsSource } from './sources/rebase';
+import { GithubIssuesSource } from './sources/github-issues';
+import { JobRadarSource } from './sources/jobradar';
+import { CwiSource } from './sources/cwi';
+import { TessaSource } from './sources/tessa';
+import { VibeCodersSource } from './sources/vibecoders';
+import { SmartRecruitersSource } from './sources/smartrecruiters';
 import { RemoteOkSource, RemotiveSource } from './sources/remote-boards';
 import { matchesDrilldown } from '../dashboard';
 import { matches, matchesTerm } from './filters';
@@ -54,6 +60,13 @@ const BATCH_SIZE = 40;
 /** Vagas mudam em dias, não em minutos. */
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
+/**
+ * Busca com fonte que falhou expira em um minuto. Sem isso, uma falha
+ * transitória (rede lenta, rajada de consultas) deixava a tela vazia por
+ * quinze minutos, mesmo com as fontes de volta.
+ */
+const FAILED_CACHE_TTL_MS = 60 * 1000;
+
 /** Uma fonte lenta não pode segurar o lote inteiro. */
 const SOURCE_DEADLINE_MS = 15_000;
 
@@ -77,6 +90,7 @@ export class DiscoveryService {
   constructor(prisma: PrismaService, config: ConfigService<Env, true>) {
     const watchlist = watchlistFrom(config);
     const rebaseToken = config.get('REBASE_JOBS_TOKEN', { infer: true });
+    const jobradarKey = config.get('JOBRADAR_API_KEY', { infer: true });
 
     this.sources = [
       new GupySource(),
@@ -97,6 +111,13 @@ export class DiscoveryService {
       new NerdinSource(),
       new GeekHunterSource(),
       ...(rebaseToken ? [new RebaseJobsSource(rebaseToken)] : []),
+      // Repositório de issues com vagas do dia: a janela é só o topo da lista.
+      new GithubIssuesSource(),
+      new CwiSource(),
+      new TessaSource(),
+      new VibeCodersSource(),
+      new SmartRecruitersSource(watchlist.smartrecruiters),
+      ...(jobradarKey ? [new JobRadarSource(jobradarKey)] : []),
       // Por último: a ordem do array é prioridade de deduplicação, e o alerta
       // é o registro mais pobre de qualquer vaga que ele compartilhe — não
       // traz descrição. Se a mesma vaga vier do Greenhouse, a versão rica vence.
@@ -105,6 +126,8 @@ export class DiscoveryService {
   }
 
   private readonly cache = new Map<string, CacheEntry>();
+
+  private readonly inFlight = new Map<string, Promise<Collected>>();
 
   async discover(params: {
     q?: string;
@@ -216,10 +239,31 @@ export class DiscoveryService {
     ].join('|');
     const cached = this.cache.get(key);
 
-    if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    const ttl = cached?.failed.length ? FAILED_CACHE_TTL_MS : CACHE_TTL_MS;
+
+    if (cached && Date.now() - cached.at < ttl) {
       return { items: cached.items, failed: cached.failed, fetchMs: 0 };
     }
 
+    // Chamadas simultâneas com a mesma chave (a tela dispara várias ao carregar)
+    // esperam a mesma coleta. Sem isto, cada uma refazia todas as fontes e as
+    // requisições se atropelavam até o prazo de cada uma estourar.
+    const pending = this.inFlight.get(key);
+
+    if (pending) {
+      return pending;
+    }
+
+    const run = this.gather(query, key).finally(() =>
+      this.inFlight.delete(key),
+    );
+
+    this.inFlight.set(key, run);
+
+    return run;
+  }
+
+  private async gather(query: DiscoveryQuery, key: string): Promise<Collected> {
     const started = Date.now();
 
     const settled = await Promise.allSettled(

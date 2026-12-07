@@ -101,6 +101,8 @@ export const envSchema = z.object({
   ANTHROPIC_API_KEY: optionalString,
   /** Token pessoal de leitura da API Rebase Jobs. Vazio: fonte desligada. */
   REBASE_JOBS_TOKEN: optionalString,
+  /** Chave pessoal da API JobRadar. Vazia: fonte desligada. */
+  JOBRADAR_API_KEY: optionalString,
   IMAP_HOST: optionalString,
   IMAP_PORT: z.coerce.number().int().positive().default(993),
   IMAP_USER: optionalString,
@@ -138,6 +140,7 @@ export const envSchema = z.object({
   DISCOVERY_GREENHOUSE_BOARDS: boardList,
   DISCOVERY_ASHBY_BOARDS: boardList,
   DISCOVERY_LEVER_BOARDS: boardList,
+  DISCOVERY_SMARTRECRUITERS_BOARDS: boardList,
   /** Ver `senderList`. Vazio: a tela Hoje não mostra a busca de resgate. */
   RECRUITING_RESCUE_SENDERS: senderList,
   IMAP_SYNC_ON_BOOT: z.preprocess(
