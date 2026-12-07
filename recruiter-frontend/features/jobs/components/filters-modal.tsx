@@ -39,8 +39,12 @@ interface FiltersModalProps {
   pending: boolean;
   /** Vagas por estado na última busca; vazio antes da primeira. */
   stateCounts: DiscoverResult["byState"];
+  /** Aderência mínima atual (0 = qualquer). Não vai para o perfil. */
+  minMatch: number;
+  /** Só há porcentagem para calcular com o currículo preenchido. */
+  matchEnabled: boolean;
   onCancel: () => void;
-  onConfirm: (preferences: JobPreferences) => void;
+  onConfirm: (preferences: JobPreferences, minMatch: number) => void;
 }
 
 export function FiltersModal({
@@ -48,11 +52,14 @@ export function FiltersModal({
   preferences,
   pending,
   stateCounts,
+  minMatch,
+  matchEnabled,
   onCancel,
   onConfirm,
 }: FiltersModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<JobPreferences>(preferences);
+  const [draftMatch, setDraftMatch] = useState(minMatch);
 
   // Abre e fecha pelo método nativo: `open` como atributo renderiza sem
   // backdrop e sem prender o foco.
@@ -65,13 +72,14 @@ export function FiltersModal({
 
     if (open && !node.open) {
       setDraft(preferences);
+      setDraftMatch(minMatch);
       node.showModal();
     }
 
     if (!open && node.open) {
       node.close();
     }
-  }, [open, preferences]);
+  }, [open, preferences, minMatch]);
 
   // O Esc fecha o <dialog> por fora do React; sem isto o estado do pai
   // continuaria achando que está aberto.
@@ -97,7 +105,7 @@ export function FiltersModal({
       ? list.filter((item) => item !== value)
       : [...list, value];
 
-  const marked = countMarked(draft);
+  const marked = countMarked(draft) + (draftMatch > 0 ? 1 : 0);
 
   return (
     <dialog
@@ -126,6 +134,32 @@ export function FiltersModal({
               placeholder="ex.: front-end"
               onChange={(searchTerms) => patch({ searchTerms })}
             />
+          </Group>
+
+          <Group
+            title="Aderência mínima"
+            hint={
+              matchEnabled
+                ? "Porcentagem de match por código (sem IA) que a vaga precisa ter para aparecer. Filtra só as vagas que já chegaram; vaga sem porcentagem calculável some quando há um mínimo."
+                : "Preencha o seu currículo no perfil para usar. Sem ele não há porcentagem para calcular."
+            }
+          >
+            <div className="flex w-full items-center gap-3">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={draftMatch}
+                disabled={!matchEnabled}
+                onChange={(event) => setDraftMatch(Number(event.target.value))}
+                aria-label="Aderência mínima"
+                className="w-full cursor-pointer accent-zinc-900 disabled:cursor-not-allowed disabled:opacity-40 dark:accent-zinc-100"
+              />
+              <span className="w-20 shrink-0 text-right text-sm tabular-nums">
+                {draftMatch > 0 ? `${draftMatch}%` : "qualquer"}
+              </span>
+            </div>
           </Group>
 
           <Group
@@ -324,7 +358,7 @@ export function FiltersModal({
         <footer className="flex items-center justify-between gap-3 border-t border-zinc-200 px-5 py-4 dark:border-zinc-800">
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
               setDraft({
                 ...draft,
                 scope: null,
@@ -334,8 +368,9 @@ export function FiltersModal({
                 seniorities: [],
                 stacks: [],
                 linkedinMaxAgeDays: DEFAULT_LINKEDIN_MAX_AGE_DAYS,
-              })
-            }
+              });
+              setDraftMatch(0);
+            }}
             className="cursor-pointer text-sm text-zinc-500 underline underline-offset-4 transition hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
           >
             Limpar
@@ -351,7 +386,7 @@ export function FiltersModal({
             </button>
             <button
               type="button"
-              onClick={() => onConfirm(draft)}
+              onClick={() => onConfirm(draft, draftMatch)}
               disabled={pending}
               className="cursor-pointer rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
             >

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   DEFAULT_JOB_SORT,
@@ -24,6 +24,7 @@ import {
   type SearchResultItem,
 } from "@/features/jobs/components/result-card";
 import type { DiscoveredJob } from "@/features/jobs/types";
+import { matchByCode, resumeIsFilled } from "@/features/job-fit/match";
 import { saveProfileAction } from "@/features/profile/actions";
 
 /**
@@ -71,6 +72,8 @@ export function JobDiscovery({
   const [total, setTotal] = useState<number | null>(null);
   const [failed, setFailed] = useState<string[]>([]);
   const [demand, setDemand] = useState(drilled ? 1 : 0);
+  // Só filtra o que já chegou: não manda nada ao servidor e não grava no perfil.
+  const [minMatch, setMinMatch] = useState(0);
 
   const [expanded, setExpanded] = useState(false);
   const [sort, setSort] = useState<JobSort>(DEFAULT_JOB_SORT);
@@ -116,7 +119,7 @@ export function JobDiscovery({
   }, [askForMore]);
 
   /** Critério novo, ordem nova: a lista acumulada não vale mais. */
-  const applyFilters = (next: JobPreferences) => {
+  const applyFilters = (next: JobPreferences, nextMinMatch: number) => {
     setSavingFilters(true);
 
     void (async () => {
@@ -131,6 +134,7 @@ export function JobDiscovery({
       }
 
       setFilters(next);
+      setMinMatch(nextMinMatch);
       setFiltersOpen(false);
       setItems([]);
       setTotal(null);
@@ -220,7 +224,21 @@ export function JobDiscovery({
     return () => observer.disconnect();
   }, [running, pending, exhausted, items.length, askForMore]);
 
-  const marked = countMarked(filters);
+  // Aderência mínima por código: esconde o que não tem porcentagem calculável
+  // (sem currículo ou sem tecnologia reconhecível) quando há um mínimo.
+  const visible = useMemo(
+    () =>
+      minMatch === 0
+        ? items
+        : items.filter((item) => {
+            const match = matchByCode(item.result.stack, resume);
+
+            return match !== null && match >= minMatch;
+          }),
+    [items, minMatch, resume],
+  );
+
+  const marked = countMarked(filters) + (minMatch > 0 ? 1 : 0);
 
   return (
     <div className="mx-auto flex w-full max-w-[110rem] flex-col gap-4">
@@ -348,9 +366,9 @@ export function JobDiscovery({
         <ExtractCard profileId={profileId} />
       </div>
 
-      {items.length > 0 && (
+      {visible.length > 0 && (
         <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {items.map((item, index) => (
+          {visible.map((item, index) => (
             <ResultCard
               key={item.result.url}
               index={index}
@@ -361,6 +379,12 @@ export function JobDiscovery({
             />
           ))}
         </ul>
+      )}
+
+      {items.length > 0 && visible.length === 0 && !pending && (
+        <p className="cine-glass rounded-2xl px-6 py-10 text-center text-sm text-zinc-400">
+          Nenhuma das {items.length} vagas na tela chega a {minMatch}% de match.
+        </p>
       )}
 
       {/* Enquanto o primeiro lote não chega, cards de carregamento no lugar
@@ -395,6 +419,8 @@ export function JobDiscovery({
         preferences={filters}
         pending={savingFilters}
         stateCounts={byState}
+        minMatch={minMatch}
+        matchEnabled={resumeIsFilled(resume)}
         onCancel={() => setFiltersOpen(false)}
         onConfirm={applyFilters}
       />
