@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   DEFAULT_JOB_SORT,
   JOB_SORTS,
+  type Resume,
   type DiscoverResult,
   type Exhaustion,
   type JobDrilldown,
@@ -38,6 +39,8 @@ interface JobDiscoveryProps {
   profileId: string;
   query: string;
   preferences: JobPreferences;
+  /** Para a porcentagem de match por código em cada card. */
+  resume: Resume;
   savedUrls: string[];
   savedCount: number;
   /** Recorte vindo de um clique no painel; vazio na navegação normal. */
@@ -51,6 +54,7 @@ export function JobDiscovery({
   profileId,
   query,
   preferences,
+  resume,
   savedUrls,
   savedCount,
   drill,
@@ -353,6 +357,7 @@ export function JobDiscovery({
               profileId={profileId}
               item={item}
               dismissible
+              resume={resume}
             />
           ))}
         </ul>

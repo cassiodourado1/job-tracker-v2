@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { IconBookmark, IconExternalLink, IconX } from "@/components/icons";
+import { matchByCode } from "@/features/job-fit/match";
 import { Tilt } from "@/components/motion";
 import {
   dismissJobAction,
@@ -16,7 +17,7 @@ import {
   formatSalary,
 } from "@/features/jobs/components/job-meta";
 import type { JobSearchResult, JobVariant } from "@/features/jobs/types";
-import { openableJobUrl } from "@recruit/shared";
+import { openableJobUrl, type Resume } from "@recruit/shared";
 import { safeExternalUrl } from "@/lib/safe-url";
 
 /**
@@ -78,11 +79,17 @@ export function ResultCard({
   profileId,
   item,
   dismissible = false,
+  resume = null,
 }: {
   /** Posição na grade, para a cascata de entrada. */
   index?: number;
   profileId: string;
   item: SearchResultItem;
+  /**
+   * Currículo do perfil, para a porcentagem de match por código. Sem ele (a
+   * vaga colada por link), o card não mostra porcentagem nenhuma.
+   */
+  resume?: Resume | null;
   /**
    * Descartar só faz sentido na descoberta. Numa vaga que você mesmo colou o
    * link, recusar seria recusar a própria escolha.
@@ -106,6 +113,12 @@ export function ResultCard({
   const [pending, startTransition] = useTransition();
   const salary = formatSalary(result);
   const portalUrl = safeExternalUrl(openableJobUrl(result.url, result.title));
+  // Na hora, sem IA e sem gravar: a conta é barata, mas a grade tem centenas de
+  // cards e o currículo não muda entre um render e outro.
+  const match = useMemo(
+    () => (resume ? matchByCode(result.stack, resume) : null),
+    [result.stack, resume],
+  );
 
   const save = () => {
     setError(null);
@@ -236,6 +249,15 @@ export function ResultCard({
 
           <JobTags job={result} />
           <StackTags stack={result.stack} max={4} />
+
+          {match !== null && (
+            <span
+              className="text-sm font-medium text-sky-700 dark:text-sky-400"
+              title="Calculado por código, sem IA: conta as tecnologias da vaga que o seu currículo cita. É aproximado: não entende nível nem tempo de experiência."
+            >
+              {match}% de match · por código
+            </span>
+          )}
 
           {salary && (
             <span className="text-sm font-medium text-emerald-700 dark:text-emerald-400">

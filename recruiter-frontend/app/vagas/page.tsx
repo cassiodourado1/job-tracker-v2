@@ -43,6 +43,7 @@ export default async function BuscarVagasPage({
       profileId={selected.id}
       query={params.q ?? ""}
       preferences={profile.preferences}
+      resume={profile.resume}
       savedUrls={saved
         .map((item) => item.job.url)
         .filter((url) => url !== null)}
