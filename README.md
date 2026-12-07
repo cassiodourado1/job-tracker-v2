@@ -244,5 +244,4 @@ e os READMEs do [backend](recruiter-backend/README.md) e do
 
 ## Licença
 
-O repositório ainda não inclui um arquivo `LICENSE`; o backend declara
-`UNLICENSED`. A licença para contribuições e reutilização ainda precisa ser definida.
+Este projeto usa a [licença MIT](LICENSE). Você pode usar, copiar, modificar e distribuir o código, desde que mantenha o aviso de copyright e a licença.

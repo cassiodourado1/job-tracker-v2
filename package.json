@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "description": "Personal job application tracker",
+  "license": "MIT",
   "workspaces": [
     "recruiter-frontend",
     "recruiter-backend",
