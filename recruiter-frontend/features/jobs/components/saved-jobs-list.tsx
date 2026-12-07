@@ -63,7 +63,7 @@ const VERDICT_ORDER: Record<FitVerdict, number> = {
 
 /** O agente diário e o Sol são a mesma fila: o que eles acham entra na Seleção. */
 function isAgentOrigin(origin: string | null | undefined): boolean {
-  return origin === "agente" || origin === "sol";
+  return origin === "agente" || origin === "sol" || origin === "codigo";
 }
 
 function inView(item: SavedJob, view: View): boolean {
@@ -253,12 +253,19 @@ function SavedCard({
                     Sol
                   </span>
                 )}
+                {fit.origin === "codigo" && (
+                  <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    Código
+                  </span>
+                )}
                 <span className="text-xs text-zinc-500 dark:text-zinc-400">
                   {fit.origin === "agente"
                     ? "pelo agente"
                     : fit.origin === "sol"
                       ? "pelo Sol"
-                      : "por você"}{" "}
+                      : fit.origin === "codigo"
+                        ? "por código"
+                        : "por você"}{" "}
                   em{" "}
                   {new Date(fit.analyzedAt).toLocaleDateString("pt-BR", {
                     timeZone: "America/Sao_Paulo",

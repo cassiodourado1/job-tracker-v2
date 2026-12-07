@@ -82,7 +82,9 @@ export function FitPanel({
                 ? "Analisada pelo agente diário"
                 : fit.origin === "sol"
                   ? "Analisada pelo Sol"
-                  : "Analisada"}{" "}
+                  : fit.origin === "codigo"
+                    ? "Analisada por código (sem IA)"
+                    : "Analisada"}{" "}
               em {formatWhen(fit.analyzedAt)}.
             </p>
           </div>
