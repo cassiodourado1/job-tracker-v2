@@ -1,6 +1,11 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { jobFitRequestSchema, solFitRequestSchema } from '@recruit/shared';
+import {
+  codeFitRequestSchema,
+  jobFitRequestSchema,
+  solFitRequestSchema,
+} from '@recruit/shared';
 import type {
+  CodeFitRequest,
   JobFitRequest,
   SolFitRequest,
   StoredJobFit,
@@ -30,6 +35,17 @@ export class JobFitController {
     @Body(new ZodValidationPipe(solFitRequestSchema)) input: SolFitRequest,
   ): Promise<StoredJobFit> {
     return this.jobFit.saveSolFit(input.profileId, input.jobId, input.fit);
+  }
+
+  /**
+   * Veredito por código: sem chamar modelo, funciona sem ANTHROPIC_API_KEY.
+   * Aproximado; não substitui a análise por Claude.
+   */
+  @Post('codigo')
+  saveCode(
+    @Body(new ZodValidationPipe(codeFitRequestSchema)) input: CodeFitRequest,
+  ): Promise<StoredJobFit> {
+    return this.jobFit.saveCodeFit(input.profileId, input.jobId);
   }
 
   /**

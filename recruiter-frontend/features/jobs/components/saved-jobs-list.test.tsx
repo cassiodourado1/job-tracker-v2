@@ -103,4 +103,21 @@ describe("SavedJobsList: origem sol no grupo do agente", () => {
     expect(screen.queryByText("Sol", { exact: true })).toBeNull();
     expect(screen.getByText(/pelo agente/)).toBeTruthy();
   });
+
+  it("mostra a vaga com análise por código na Seleção, com o selo 'Código'", () => {
+    render(
+      <SavedJobsList
+        profileId="perfil-exemplo"
+        saved={[
+          savedJob("4", "Vaga sintética avaliada", "codigo", "codigo"),
+          savedJob("3", "Vaga minha sintética", "tela", "tela"),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Vaga sintética avaliada")).toBeTruthy();
+    expect(screen.queryByText("Vaga minha sintética")).toBeNull();
+    expect(screen.getByText("Código", { exact: true })).toBeTruthy();
+    expect(screen.getByText(/por código/)).toBeTruthy();
+  });
 });

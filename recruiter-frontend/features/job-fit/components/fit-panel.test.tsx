@@ -46,4 +46,11 @@ describe("FitPanel: quem fez a análise", () => {
     expect(screen.getByText(/Analisada pelo agente diário/)).toBeTruthy();
     expect(screen.queryByText(/Analisada pelo Sol/)).toBeNull();
   });
+
+  it("diz 'Analisada por código (sem IA)' quando a origem é codigo", () => {
+    renderPanel("codigo");
+
+    expect(screen.getByText(/Analisada por código \(sem IA\)/)).toBeTruthy();
+    expect(screen.queryByText(/Analisada pelo Sol/)).toBeNull();
+  });
 });

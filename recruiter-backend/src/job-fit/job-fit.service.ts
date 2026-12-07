@@ -35,6 +35,11 @@ import {
 import type { Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  fitByCode,
+  type CodeFitInput,
+  type CodeFitResult,
+} from './fit-by-code';
+import {
   finalizeFit,
   FIT_SYSTEM,
   fitPrompt,
@@ -228,6 +233,119 @@ export class JobFitService {
         verdict: checked.verdict,
         content: checked,
         origin: 'sol',
+        analyzedAt: new Date(),
+      },
+    });
+
+    return {
+      ...checked,
+      analyzedAt: saved.analyzedAt.toISOString(),
+      origin: saved.origin,
+    };
+  }
+
+  /**
+   * Veredito por código: calculado no servidor a partir da vaga e do currículo,
+   * sem chamar modelo. A conferência dos trechos é a mesma do Sol: se algum não
+   * existir no currículo, a análise inteira é recusada com 422 e nada é gravado.
+   * `compute` existe para o teste injetar um cálculo defeituoso; no app é sempre
+   * `fitByCode`.
+   */
+  async saveCodeFit(
+    profileId: string,
+    jobId: string,
+    compute: (input: CodeFitInput) => CodeFitResult = fitByCode,
+  ): Promise<StoredJobFit> {
+    const profile = await this.prisma.profile.findUnique({
+      where: { id: profileId },
+      select: { resume: true },
+    });
+
+    if (!profile) {
+      throw new NotFoundException({
+        error: 'Not Found',
+        message: 'Perfil não encontrado',
+      });
+    }
+
+    const resume = resumeSchema.safeParse(profile.resume);
+
+    if (!resume.success || isResumeEmpty(resume.data)) {
+      throw new BadRequestException({
+        error: 'Bad Request',
+        message:
+          'Preencha o currículo antes: a análise compara a vaga com as suas experiências.',
+      });
+    }
+
+    const resumeText = renderResume(resume.data);
+    const [history, job] = await Promise.all([
+      loadCareerHistory(this.prisma, profileId),
+      this.prisma.job.findUnique({
+        where: { id: jobId },
+        select: {
+          company: true,
+          title: true,
+          seniority: true,
+          stack: true,
+          requirements: true,
+          description: true,
+        },
+      }),
+    ]);
+
+    if (!job) {
+      throw new NotFoundException({
+        error: 'Not Found',
+        message: 'Vaga não encontrada',
+      });
+    }
+
+    const result = compute({ job, resumeText, skills: resume.data.skills });
+
+    if (!result.ok) {
+      throw new BadRequestException({
+        error: 'Bad Request',
+        message: result.reason,
+      });
+    }
+
+    const modelLike = {
+      verdict: result.fit.verdict,
+      summary: result.fit.summary,
+      strengths: result.fit.strengths.map(({ requirement, evidence }) => ({
+        requirement,
+        evidence,
+      })),
+      gaps: result.fit.gaps,
+    };
+    const checked = finalizeFit(modelLike, resumeText, history);
+    const unverified = checked.strengths
+      .filter((item) => !item.verified)
+      .map((item) => item.evidence);
+
+    if (unverified.length > 0) {
+      throw new UnprocessableEntityException({
+        error: 'Unprocessable Entity',
+        message:
+          'A análise cita trechos que não existem no currículo. Nada foi gravado.',
+        issues: unverified,
+      });
+    }
+
+    const saved = await this.prisma.jobFitAnalysis.upsert({
+      where: { profileId_jobId: { profileId, jobId } },
+      create: {
+        profileId,
+        jobId,
+        verdict: checked.verdict,
+        content: checked,
+        origin: 'codigo',
+      },
+      update: {
+        verdict: checked.verdict,
+        content: checked,
+        origin: 'codigo',
         analyzedAt: new Date(),
       },
     });

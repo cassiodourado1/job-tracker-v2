@@ -531,6 +531,28 @@ não muda status e não acessa o LinkedIn. O endpoint que ele usa
 O modo sem IA do agente diário (`scripts/agente-diario.mjs`) não muda com
 isso: ele continua salvando as vagas encontradas sem análise.
 
+## Veredito por código
+
+Opcional. O app pode calcular um veredito de aderência **sem IA**, por código:
+ele compara as tecnologias que a vaga cita com as do seu currículo, usando o
+mesmo vocabulário fechado de tecnologias do projeto.
+
+É um sinal **aproximado**. Ele não entende o sentido das frases, o nível de
+experiência nem o contexto de cada projeto: "React" num currículo conta, mesmo
+que tenha sido um curso. **Não substitui a análise por IA (Claude)**, que
+compara a vaga com o currículo inteiro.
+
+- **Pontos fortes:** tecnologias da vaga que o currículo cita. A frase mostrada
+  é a frase real do seu currículo.
+- **Lacunas:** tecnologias que a vaga cita e o currículo não. A gravidade é
+  *importante* quando a vaga pede a tecnologia, e *detalhe* quando ela só
+  aparece na descrição.
+- **Recusa:** vaga com texto insuficiente, ou sem tecnologia reconhecível. Nesses
+  casos não há veredito.
+- Não precisa de chave da Anthropic e não gasta nada. A análise aparece na
+  Seleção com o selo "Código", e no painel da vaga como "Analisada por código
+  (sem IA)".
+
 ## Problemas comuns
 
 <details>

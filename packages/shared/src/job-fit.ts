@@ -11,9 +11,10 @@ import { z } from 'zod';
 
 /**
  * Quem fez a análise: o agente diário, o Sol (a busca local que roda fora do
- * app, sem chamar modelo pago) ou você, na tela.
+ * app, sem chamar modelo pago), o veredito por código (sem IA, aproximado) ou
+ * você, na tela.
  */
-export const fitOriginSchema = z.enum(['agente', 'sol', 'tela']);
+export const fitOriginSchema = z.enum(['agente', 'sol', 'codigo', 'tela']);
 export type FitOrigin = z.infer<typeof fitOriginSchema>;
 
 export const jobFitRequestSchema = z.strictObject({
@@ -85,3 +86,14 @@ export const solFitRequestSchema = z.strictObject({
 });
 
 export type SolFitRequest = z.infer<typeof solFitRequestSchema>;
+
+/**
+ * Veredito por código: o servidor calcula a análise a partir da vaga e do
+ * currículo, sem chamar modelo. Só recebe os ids; o cálculo fica no servidor.
+ */
+export const codeFitRequestSchema = z.strictObject({
+  profileId: z.string().min(1),
+  jobId: z.string().min(1),
+});
+
+export type CodeFitRequest = z.infer<typeof codeFitRequestSchema>;
