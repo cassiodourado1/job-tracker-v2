@@ -21,6 +21,7 @@ export interface Watchlist {
   greenhouse: readonly string[];
   ashby: readonly string[];
   lever: readonly string[];
+  smartrecruiters: readonly string[];
 }
 
 export function watchlistFrom(env: {
@@ -30,5 +31,8 @@ export function watchlistFrom(env: {
     greenhouse: env.get('DISCOVERY_GREENHOUSE_BOARDS', { infer: true }),
     ashby: env.get('DISCOVERY_ASHBY_BOARDS', { infer: true }),
     lever: env.get('DISCOVERY_LEVER_BOARDS', { infer: true }),
+    smartrecruiters: env.get('DISCOVERY_SMARTRECRUITERS_BOARDS', {
+      infer: true,
+    }),
   };
 }

@@ -45,8 +45,10 @@ assistido para antes do envio. Sugestões de status por IA precisam de confirma�
 | Agente diário | Procura vagas novas todo dia e as deixa na Seleção do agente, sem IA por padrão | Nenhuma por padrão; agendamento no macOS. A análise automática por IA é opcional (`--com-ia`) |
 
 As fontes incluem Gupy, Remotar, Nerdin, GeekHunter, Programathor, Remotive,
-Remote OK e boards de empresas. Empresas acompanhadas podem usar Gupy, InHire,
-Greenhouse, Lever, Ashby ou Workday. O LinkedIn entra exclusivamente pelos
+Remote OK, Rebase Jobs, JobRadar, CWI, Tessa Talent, Vibe Coders, o repositório
+velrino/jobs e boards de empresas. Rebase Jobs e JobRadar pedem uma chave
+pessoal; sem ela, a fonte fica desligada. Empresas acompanhadas podem usar
+Gupy, InHire, Greenhouse, Lever, Ashby, Workday ou SmartRecruiters. O LinkedIn entra exclusivamente pelos
 alertas recebidos por email: o app não acessa o site automaticamente.
 
 A disponibilidade e a quantidade de resultados dependem de cada fonte e dos
@@ -152,7 +154,8 @@ Configure no `.env` do backend e reinicie a API:
 | Claude | `ANTHROPIC_API_KEY` | [Modelos, contexto enviado e custos](docs/guia-de-uso.md#claude-anthropic) |
 | Rebase Jobs | `REBASE_JOBS_TOKEN` | [Busca na Rebase Jobs](docs/guia-de-uso.md#rebase-jobs) |
 | Gmail | `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_MAILBOX` | [Rótulo e senha de app](docs/guia-de-uso.md#email-gmail) |
-| Boards de empresas | `DISCOVERY_GREENHOUSE_BOARDS`, `DISCOVERY_ASHBY_BOARDS`, `DISCOVERY_LEVER_BOARDS` | [Empresas acompanhadas](docs/guia-de-uso.md#empresas-acompanhadas-na-descoberta) |
+| JobRadar | `JOBRADAR_API_KEY` | Chave pessoal; sem ela a fonte fica desligada |
+| Boards de empresas | `DISCOVERY_GREENHOUSE_BOARDS`, `DISCOVERY_ASHBY_BOARDS`, `DISCOVERY_LEVER_BOARDS`, `DISCOVERY_SMARTRECRUITERS_BOARDS` | [Empresas acompanhadas](docs/guia-de-uso.md#empresas-acompanhadas-na-descoberta) |
 | Navegador | `FORM_FILL_BROWSER_PATH`, se não for detectado | [Preenchimento assistido](docs/guia-de-uso.md#preenchimento-de-formulário) |
 
 As chamadas ao Claude são cobradas pela Anthropic. A implementação usa Haiku
@@ -230,7 +233,7 @@ ser incluídos em commits ou anexados a issues.
 ```bash
 npm run build:shared                 # recompila os contratos
 npm run build                        # compila os três pacotes
-npm test -w recruiter-backend         # testes unitários da API
+npm test -w recruiter-backend         # testes unitários da API (Jest)
 npm test -w recruiter-frontend        # testes das telas e das funções de aderência (Vitest)
 npm run test:agente                   # testes do agente diário e do importador do Sol
 npm run lint                         # atenção: o lint do backend aplica --fix

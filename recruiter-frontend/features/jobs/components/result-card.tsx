@@ -62,6 +62,12 @@ const SOURCE_LABELS: Record<string, string> = {
   empresas: "empresa acompanhada",
   "portais-br": "portais BR",
   rebase: "Rebase Jobs",
+  "github-velrino": "velrino/jobs",
+  jobradar: "JobRadar",
+  cwi: "CWI",
+  tessa: "Tessa Talent",
+  vibecoders: "Vibe Coders",
+  smartrecruiters: "SmartRecruiters",
 };
 
 const WORK_MODEL_LABELS: Record<string, string> = {
