@@ -75,9 +75,7 @@ describe('pendingDevScoutKeys', () => {
         ],
       }),
       'sol-analises-2026-12-08.json': JSON.stringify({
-        entries: [
-          { company: 'Outra Empresa', title: 'Outro Cargo' },
-        ],
+        entries: [{ company: 'Outra Empresa', title: 'Outro Cargo' }],
       }),
     });
 

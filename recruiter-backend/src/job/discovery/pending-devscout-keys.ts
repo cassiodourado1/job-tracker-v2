@@ -1,7 +1,17 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { sameJobKey } from './grouping';
+
+// Entrada inválida é pulada, não derruba o arquivo: por isso `entries` aceita
+// qualquer coisa e cada item é validado à parte.
+const pendingFileSchema = z.object({ entries: z.array(z.unknown()) });
+
+const pendingEntrySchema = z.object({
+  company: z.string().trim().min(1),
+  title: z.string().trim().min(1),
+});
 
 /**
  * Chaves (empresa + título) das candidaturas do DevScout que o Sol já
@@ -38,15 +48,16 @@ export async function pendingDevScoutKeys(
     .filter((n) => /^devscout-aplicadas-\d{4}-\d{2}-\d{2}\.json$/.test(n))
     .sort()) {
     try {
-      const data = JSON.parse(await readFile(join(dataDir, name), 'utf8'));
+      const file = pendingFileSchema.safeParse(
+        JSON.parse(await readFile(join(dataDir, name), 'utf8')),
+      );
 
-      if (!Array.isArray(data?.entries)) continue;
+      if (!file.success) continue;
 
-      for (const entry of data.entries) {
-        if (typeof entry?.company !== 'string' || !entry.company.trim())
-          continue;
-        if (typeof entry?.title !== 'string' || !entry.title.trim()) continue;
-        keys.add(sameJobKey(entry));
+      for (const raw of file.data.entries) {
+        const entry = pendingEntrySchema.safeParse(raw);
+
+        if (entry.success) keys.add(sameJobKey(entry.data));
       }
     } catch {
       continue;
