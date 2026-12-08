@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseOptions } from './opcoes.mjs';
 import { freeOnly, PAID_PATHS, runRound } from './rodada.mjs';
+import { sameJobKey } from './chave-vaga.mjs';
 
 const NOW = Date.parse('2026-11-23T12:00:00.000Z');
 
@@ -61,7 +62,18 @@ test('o modo padrão salva as vagas filtradas com origem "agente", sem veredito'
   assert.ok(saves.every((s) => s.origin === 'agente'));
   assert.ok(saves.every((s) => !('others' in s.result)));
   assert.equal(summary.found.length, 3);
-  assert.ok(state.found['https://vagas.exemplo.example/1']);
+  assert.ok(state.found[sameJobKey(JOBS[0])]);
+});
+
+test('a mesma vaga com URL diferente não é salva de novo no dia seguinte', async () => {
+  const { api, calls } = fakeApi();
+  // Ontem ela foi salva com a URL do portal; hoje ela volta com outra URL.
+  const state = { found: { [sameJobKey(JOBS[0])]: { date: '2026-11-22' } } };
+
+  await run(parseOptions(['--top', '10']), api, state);
+
+  const saves = calls.filter((c) => c.path === '/jobs/saved').map((c) => c.body.result.company);
+  assert.deepEqual(saves, ['Empresa Três', 'Empresa Cinco']);
 });
 
 test('o modo padrão respeita --top e não repete vaga de outro dia', async () => {

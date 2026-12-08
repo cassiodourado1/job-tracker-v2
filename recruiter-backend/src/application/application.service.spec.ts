@@ -46,17 +46,34 @@ function fakeDb() {
   let clock = 0;
   const tick = () => new Date(Date.UTC(2026, 10, 1) + clock++ * 1000);
   const profile = { id: 'perfil-1', resume: resume('Base v1') as unknown };
-  const job = {
-    id: 'vaga-1',
-    company: 'Empresa Exemplo',
-    title: 'Dev Front-end',
-    url: null,
-    seniority: null,
-    workModel: null,
-    location: null,
+  type FakeJob = {
+    id: string;
+    company: string;
+    title: string;
+    url: string | null;
+    source: string | null;
+    seniority: string | null;
+    workModel: string | null;
+    location: string | null;
+    createdAt: Date;
   };
+  const jobs: FakeJob[] = [
+    {
+      id: 'vaga-1',
+      company: 'Empresa Exemplo',
+      title: 'Dev Front-end',
+      url: null as string | null,
+      source: 'gupy',
+      seniority: null,
+      workModel: null,
+      location: null,
+      createdAt: new Date(Date.UTC(2026, 10, 1)),
+    },
+  ];
+  const job = jobs[0];
   const versions: Version[] = [];
   const applications: Row[] = [];
+  const saved: { profileId: string; jobId: string; origin: string }[] = [];
   const events: { applicationId: string; toStatus: string }[] = [];
 
   const withRelations = (row: Row) => {
@@ -64,7 +81,7 @@ function fakeDb() {
 
     return {
       ...row,
-      job,
+      job: jobs.find((j) => j.id === row.jobId) ?? job,
       resumeVersion: version
         ? { id: version.id, label: version.id, createdAt: version.createdAt }
         : null,
@@ -79,7 +96,57 @@ function fakeDb() {
       findUnique: () => Promise.resolve(profile),
     },
     job: {
-      findUnique: () => Promise.resolve(job),
+      findUnique: ({
+        where,
+      }: {
+        where: { id?: string; url?: string | null };
+      }) =>
+        Promise.resolve(
+          jobs.find(
+            (j) =>
+              (where.id !== undefined && j.id === where.id) ||
+              (where.url !== undefined &&
+                where.url !== null &&
+                j.url === where.url),
+          ) ?? null,
+        ),
+      findMany: () => Promise.resolve([...jobs]),
+      create: ({ data }: { data: Record<string, unknown> }) => {
+        const created = {
+          id: `vaga-${jobs.length + 1}`,
+          company: data.company as string,
+          title: data.title as string,
+          url: (data.url as string | null) ?? null,
+          source: (data.source as string | null) ?? null,
+          seniority: null,
+          workModel: (data.workModel as string | null) ?? null,
+          location: (data.location as string | null) ?? null,
+          createdAt: tick(),
+        };
+
+        jobs.push(created);
+
+        return Promise.resolve(created);
+      },
+    },
+    savedJob: {
+      upsert: ({
+        where,
+      }: {
+        where: { profileId_jobId: { profileId: string; jobId: string } };
+      }) => {
+        const key = where.profileId_jobId;
+        const existing = saved.find(
+          (s) => s.profileId === key.profileId && s.jobId === key.jobId,
+        );
+
+        if (existing) return Promise.resolve(existing);
+
+        const row = { ...key, origin: 'tela' };
+        saved.push(row);
+
+        return Promise.resolve(row);
+      },
     },
     resumeVersion: {
       findFirst: ({ where }: { where: { jobId: string | null } }) =>
@@ -101,13 +168,21 @@ function fakeDb() {
       },
     },
     application: {
-      findFirst: ({ where }: { where: { id?: string } }) => {
+      findFirst: ({
+        where,
+      }: {
+        where: { id?: string; profileId?: string; jobId?: string };
+      }) => {
         const row = applications.find(
-          (a) => a.deletedAt === null && (!where.id || a.id === where.id),
+          (a) =>
+            a.deletedAt === null &&
+            (!where.id || a.id === where.id) &&
+            (!where.profileId || a.profileId === where.profileId) &&
+            (!where.jobId || a.jobId === where.jobId),
         );
 
         return Promise.resolve(
-          row && where.id
+          row
             ? {
                 ...row,
                 statusEvents: events.filter((e) => e.applicationId === row.id),
@@ -182,7 +257,7 @@ function fakeDb() {
   const contentOf = (id: string | undefined) =>
     versions.find((v) => v.id === id)?.content.summary ?? null;
 
-  return { prisma, tx, profile, tailor, contentOf };
+  return { prisma, tx, profile, tailor, contentOf, jobs, saved };
 }
 
 const service = (db: ReturnType<typeof fakeDb>) =>
@@ -338,5 +413,93 @@ describe('currículo efetivamente enviado', () => {
     const sent = await app.update(draft.id, { status: 'aplicado' });
 
     expect(sent.resumeVersion?.id).toBe(legacy.id);
+  });
+});
+
+describe('importação do DevScout', () => {
+  const entrada = (extra = {}) => ({
+    profileId: 'perfil-1',
+    company: 'Empresa Exemplo',
+    title: 'Dev Front-end',
+    location: 'Brasil',
+    workModel: 'remoto' as const,
+    appliedAt: '2026-12-07T23:05:46-03:00',
+    ...extra,
+  });
+
+  it('casa com a vaga salva por URL diferente e não cria Job novo', async () => {
+    const db = fakeDb();
+    // A vaga salva tem URL de portal; o arquivo do DevScout não traz URL.
+    db.jobs[0].url = 'https://exemplo.example/vaga/1';
+    const app = service(db);
+
+    const created = await app.importDevScout(entrada());
+
+    expect(created.status).toBe('aplicado');
+    expect(created.job.id).toBe('vaga-1');
+    expect(created.notes).toBe('Aplicado via DevScout');
+    expect(db.jobs.length).toBe(1);
+    expect(db.saved).toHaveLength(1);
+  });
+
+  it('cria Job sem URL com source devscout quando a chave não existe', async () => {
+    const db = fakeDb();
+    const app = service(db);
+
+    const created = await app.importDevScout(
+      entrada({ company: 'Empresa Nova', title: 'Dev Back-end' }),
+    );
+
+    expect(created.job.id).toBe('vaga-2');
+    expect(db.jobs[1].url).toBeNull();
+    expect(db.jobs[1].source).toBe('devscout');
+    expect(db.jobs[1].location).toBe('Brasil');
+    expect(created.status).toBe('aplicado');
+  });
+
+  it('segunda importação da mesma vaga vira 409 e não duplica', async () => {
+    const db = fakeDb();
+    const app = service(db);
+
+    await app.importDevScout(entrada());
+
+    await expect(app.importDevScout(entrada())).rejects.toThrow(
+      /já tem uma candidatura ativa/,
+    );
+    expect(db.saved).toHaveLength(1);
+  });
+
+  it('data de envio no futuro é recusada antes de gravar', async () => {
+    const db = fakeDb();
+    const app = service(db);
+
+    await expect(
+      app.importDevScout(entrada({ appliedAt: '2999-01-01T00:00:00.000Z' })),
+    ).rejects.toThrow(/não pode estar no futuro/);
+    expect(db.jobs.length).toBe(1);
+    expect(db.saved).toHaveLength(0);
+  });
+
+  it('candidatura em linha duplicada legada não vira segunda candidatura', async () => {
+    const db = fakeDb();
+    // Duas linhas com a mesma chave (título com acento e caixa diferentes).
+    db.jobs.push({
+      ...db.jobs[0],
+      id: 'vaga-2',
+      company: 'EMPRESA EXEMPLO',
+      title: 'dev front-end',
+      url: 'https://exemplo.example/vaga/2',
+      createdAt: new Date(Date.UTC(2026, 10, 2)),
+    });
+    const app = service(db);
+    await app.create({
+      profileId: 'perfil-1',
+      jobId: 'vaga-2',
+      status: 'aplicado',
+    });
+
+    await expect(app.importDevScout(entrada())).rejects.toThrow(
+      /já tem uma candidatura ativa/,
+    );
   });
 });

@@ -48,6 +48,7 @@ import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plain } from './agente/rodada.mjs';
+import { sameJobKey } from './agente/chave-vaga.mjs';
 
 const API = 'http://127.0.0.1:3333';
 const DATA_DIR = join(homedir(), 'agente-vagas');
@@ -128,9 +129,15 @@ export async function defaultProfileId(api = apiCall) {
 export async function importEntries({ api, profileId, date, entries, log }) {
   const summary = { imported: 0, skipped: [] };
   // Vagas que você já tinha salvas. Só desfazemos o que esta importação criou:
-  // uma vaga que já estava salva nunca é removida por aqui.
+  // uma vaga que já estava salva nunca é removida por aqui. A comparação é
+  // pela chave (empresa + título) e pela URL: a mesma vaga salva por outro
+  // caminho pode ter URL diferente, e a URL sozinha deixaria desfazer uma
+  // vaga que já era sua.
   const alreadySaved = new Set(
-    (await api(`/jobs/saved?profileId=${encodeURIComponent(profileId)}`)).map((saved) => saved.job.url),
+    (await api(`/jobs/saved?profileId=${encodeURIComponent(profileId)}`)).flatMap((saved) => [
+      sameJobKey(saved.job),
+      saved.job.url,
+    ]),
   );
 
   for (const [index, entry] of entries.entries()) {
@@ -147,7 +154,8 @@ export async function importEntries({ api, profileId, date, entries, log }) {
     const name = `${plain(job.company, 60)} · ${plain(job.title, 80)}`;
 
     const { others: _others, ...result } = job;
-    const createdHere = !alreadySaved.has(job.url);
+    const createdHere =
+      !alreadySaved.has(sameJobKey(job)) && !alreadySaved.has(job.url);
     let saved = null;
 
     try {

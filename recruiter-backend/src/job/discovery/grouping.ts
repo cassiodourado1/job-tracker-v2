@@ -37,7 +37,9 @@ export function groupSameJob<T extends { job: JobSearchResult }>(
   return [...groups.values()];
 }
 
-export function sameJobKey(job: JobSearchResult): string {
+export function sameJobKey(
+  job: Pick<JobSearchResult, 'company' | 'title'>,
+): string {
   return `${fold(job.company)}\u0000${fold(job.title)}`;
 }
 

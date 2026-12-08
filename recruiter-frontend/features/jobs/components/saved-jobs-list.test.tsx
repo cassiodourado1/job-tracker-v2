@@ -121,3 +121,30 @@ describe("SavedJobsList: origem sol no grupo do agente", () => {
     expect(screen.getByText(/por código/)).toBeTruthy();
   });
 });
+
+describe("SavedJobsList: candidatura do DevScout", () => {
+  it("mostra o selo DevScout, a candidatura via DevScout e o botão de acompanhar", () => {
+    const item = savedJob("5", "Vaga sintética do DevScout", "tela", null);
+    render(
+      <SavedJobsList
+        profileId="perfil-exemplo"
+        saved={[
+          {
+            ...item,
+            application: { status: "aplicado" } as SavedJob["application"],
+            job: { ...item.job, source: "devscout", url: null },
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("DevScout", { exact: true })).toBeTruthy();
+    expect(
+      screen.getByText(/Candidatura: aplicado · via DevScout/),
+    ).toBeTruthy();
+    expect(screen.getByText("Acompanhar candidatura")).toBeTruthy();
+    // Sem o selo cru em minúsculas e sem o botão de candidatar de novo.
+    expect(screen.queryByText("devscout", { exact: true })).toBeNull();
+    expect(screen.queryByText("Já me candidatei")).toBeNull();
+  });
+});

@@ -13,6 +13,8 @@ import type {
 } from '@recruit/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { canonicalJobUrl } from '../job/discovery/canonical-url';
+import { sameJobKey } from '../job/discovery/grouping';
+import type { DevScoutImportInput } from './devscout.schema';
 import { active } from './active';
 import { nextFollowUpAfter } from './follow-up';
 import { fingerprint, labelFor, snapshotOf } from './resume-snapshot';
@@ -212,6 +214,155 @@ export class ApplicationService {
     });
 
     return toApplicationDto(row);
+  }
+
+  /**
+   * Registra uma candidatura que o DevScout já enviou, sem duplicar.
+   *
+   * A fonte é o Gmail (Enviados), não o painel do DevScout: o e-mail-resumo
+   * trunca lotes grandes, e o painel exigiria sessão logada e raspagem. O
+   * arquivo que o Sol escreve não traz URL, então o casamento é por
+   * `sameJobKey` (empresa + título), o mesmo critério que agrupa anúncios na
+   * tela — e não por URL, que muda de portal para portal.
+   *
+   * Sem migração de Prisma de propósito: `FitOrigin` não tem `devscout`, e
+   * não há shell neste Mac para gerar a migration. A proveniência vive em
+   * `Job.source = 'devscout'` (campo livre, já aceito pelo schema) e em
+   * `Application.notes`. A vaga salva nova leva origem `tela`, o padrão
+   * neutro: `agente` mostraria o selo "Encontrada pelo agente, sem IA" numa
+   * vaga que já foi enviada.
+   *
+   * Idempotência: candidatura ativa existente para a mesma chave vira 409, e
+   * o importador registra como "já aplicado" — nunca uma segunda
+   * candidatura. A vaga salva é garantida antes do 409, para ela aparecer em
+   * "Já me candidatei" mesmo quando a candidatura veio de outro caminho.
+   */
+  async importDevScout(input: DevScoutImportInput): Promise<Application> {
+    const appliedAt = new Date(input.appliedAt);
+
+    if (appliedAt.getTime() > Date.now()) {
+      throw new BadRequestException({
+        error: 'Bad Request',
+        message: 'A data de envio não pode estar no futuro.',
+      });
+    }
+
+    const key = sameJobKey({ company: input.company, title: input.title });
+
+    const resolved = await this.prisma.$transaction(async (tx) => {
+      const profile = await tx.profile.findUnique({
+        where: { id: input.profileId },
+        select: { id: true },
+      });
+
+      if (!profile) {
+        throw new NotFoundException({
+          error: 'Not Found',
+          message: 'Perfil não encontrado',
+        });
+      }
+
+      // `Job` não tem dono: a mesma vaga pode ter sido salva por outro
+      // perfil, ou duplicada antes desta trava existir. Carregar tudo é
+      // aceitável aqui porque o rastreador é de um usuário só, com centenas
+      // de vagas, não milhares — e a chave é calculada em código, porque o
+      // Postgres não dobra acento e caixa como `fold` faz.
+      const candidates = (
+        await tx.job.findMany({
+          select: {
+            id: true,
+            company: true,
+            title: true,
+            url: true,
+            createdAt: true,
+          },
+        })
+      )
+        .filter((job) => sameJobKey(job) === key)
+        .sort((a, b) => +a.createdAt - +b.createdAt);
+
+      // Candidatura ativa em QUALQUER linha com a mesma chave: duplicata
+      // legada não vira segunda candidatura, e a vaga que já tem a
+      // candidatura é a que fica salva.
+      for (const candidate of candidates) {
+        const existing = await tx.application.findFirst({
+          where: {
+            profileId: input.profileId,
+            jobId: candidate.id,
+            ...active,
+          },
+          select: { id: true },
+        });
+
+        if (existing) {
+          await tx.savedJob.upsert({
+            where: {
+              profileId_jobId: {
+                profileId: input.profileId,
+                jobId: candidate.id,
+              },
+            },
+            create: {
+              profileId: input.profileId,
+              jobId: candidate.id,
+              origin: 'tela',
+            },
+            update: {},
+          });
+
+          return { jobId: candidate.id, alreadyApplied: true };
+        }
+      }
+
+      // Sem candidatura: reaproveita a linha com URL (a versão rica, da
+      // descoberta) e só cria uma vaga nova quando a chave não existe.
+      const target =
+        candidates.find((candidate) => candidate.url) ?? candidates[0] ?? null;
+
+      const job =
+        target ??
+        (await tx.job.create({
+          data: {
+            company: input.company,
+            title: input.title,
+            url: null,
+            source: 'devscout',
+            location: input.location ?? null,
+            workModel: input.workModel ?? null,
+          },
+          select: { id: true },
+        }));
+
+      // Salvar de novo não troca a origem: a vaga continua de quem a salvou
+      // primeiro, como em `JobService.save`.
+      await tx.savedJob.upsert({
+        where: {
+          profileId_jobId: { profileId: input.profileId, jobId: job.id },
+        },
+        create: { profileId: input.profileId, jobId: job.id, origin: 'tela' },
+        update: {},
+      });
+
+      return { jobId: job.id, alreadyApplied: false };
+    });
+
+    if (resolved.alreadyApplied) {
+      throw new ConflictException({
+        error: 'Conflict',
+        message: 'Este perfil já tem uma candidatura ativa para esta vaga',
+      });
+    }
+
+    // `create` congela o currículo do envio, grava o StatusEvent inicial e
+    // revalida a duplicata por `jobId` — a mesma lógica do "Já me candidatei"
+    // da tela, sem duplicá-la aqui.
+    return this.create({
+      profileId: input.profileId,
+      jobId: resolved.jobId,
+      status: 'aplicado',
+      notes: 'Aplicado via DevScout',
+      appliedAt: input.appliedAt,
+    });
   }
 
   /**

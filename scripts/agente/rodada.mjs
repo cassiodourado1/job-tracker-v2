@@ -13,6 +13,7 @@
  * (§5).
  */
 import { isFresh, onTrack, MAX_AGE_DAYS } from './triagem.mjs';
+import { sameJobKey, seenBefore } from './chave-vaga.mjs';
 
 /** As rotas que chamam a Anthropic. Sem `--com-ia`, nenhuma delas é chamada. */
 export const PAID_PATHS = ['/job-fit', '/tailored-resume'];
@@ -69,8 +70,10 @@ export async function runRound({ api: rawApi, profileId, options, state, today, 
 
   // A busca já tirou o que você salvou, aplicou ou descartou. Aqui sai o que
   // o agente já viu em outro dia: vaga que você tirou de Minhas vagas não
-  // volta sozinha no dia seguinte.
-  const unseen = discover.items.filter((job) => !state.analyzed[job.url] && !state.found[job.url]);
+  // volta sozinha no dia seguinte. A comparação é pela chave (empresa +
+  // título), e não pela URL: a mesma vaga em dois portais tem URLs
+  // diferentes, e a chave antiga por URL continua valendo como fallback.
+  const unseen = discover.items.filter((job) => !seenBefore(state, job));
   const onTrackJobs = unseen.filter(onTrack);
   const queue = onTrackJobs.filter((job) => isFresh(job, now));
   await log(
@@ -92,7 +95,7 @@ export async function runRound({ api: rawApi, profileId, options, state, today, 
     for (const job of queue.slice(0, options.top)) {
       try {
         const saved = await save(job);
-        state.found[job.url] = { date: today };
+        state.found[sameJobKey(job)] = { date: today };
         summary.found.push({ job, jobId: saved.jobId });
         await log(`Encontrada (sem IA): ${plain(job.company, 60)} · ${plain(job.title, 80)}`);
       } catch (error) {
@@ -122,7 +125,7 @@ export async function runRound({ api: rawApi, profileId, options, state, today, 
       });
       const entry = { job, fit, jobId: saved.jobId };
       analyses.push(entry);
-      state.analyzed[job.url] = { date: today, verdict: fit.verdict };
+      state.analyzed[sameJobKey(job)] = { date: today, verdict: fit.verdict };
       await log(`Analisada: ${plain(job.company, 60)} → ${fit.verdict}`);
 
       // Currículo só com --com-curriculo, só nas forte e boa, e com teto
@@ -154,7 +157,7 @@ export async function runRound({ api: rawApi, profileId, options, state, today, 
       // amanhã. 5xx é chave, rede ou API fora: tenta de novo no próximo dia.
       const permanent = error.status === 400;
       analyses.push({ job, error: error.message, skipped: permanent });
-      if (permanent) state.analyzed[job.url] = { date: today, skipped: error.message };
+      if (permanent) state.analyzed[sameJobKey(job)] = { date: today, skipped: error.message };
       await log(`Falhou a análise de ${plain(job.company, 60)}: ${error.message}`);
       // Vaga salva some da busca: sem desfazer, uma falha (chave inválida,
       // rede) esconderia a vaga para sempre do agente e de você.
