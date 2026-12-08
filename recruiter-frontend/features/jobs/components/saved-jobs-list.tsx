@@ -228,11 +228,23 @@ function SavedCard({
                 {job.title}
               </span>
             </Link>
-            {job.source && (
+            {/* Candidatura enviada pelo DevScout: a fonte é `Job.source`,
+                e não a origem da vaga salva — `FitOrigin` não tem `devscout`
+                de propósito, para não exigir migration. A vaga casada com
+                uma existente no portal mantém a fonte do portal, mas a
+                lista de salvas deriva a fonte também da nota da candidatura
+                (`effectiveDevScoutSource`, no backend): as 9 que entraram
+                pelo CSV com a nota "Importada do DevScout" ganham o selo
+                mesmo sem `Job.source = 'devscout'`. */}
+            {job.source === "devscout" ? (
+              <span className="shrink-0 rounded-full bg-teal-100 px-2 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+                DevScout
+              </span>
+            ) : job.source ? (
               <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
                 {job.source}
               </span>
-            )}
+            ) : null}
           </div>
 
           {fit && (
@@ -246,6 +258,7 @@ function SavedCard({
                 {application && (
                   <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                     Candidatura: {application.status}
+                    {job.source === "devscout" ? " · via DevScout" : ""}
                   </span>
                 )}
                 {fit.origin === "sol" && (
@@ -303,6 +316,7 @@ function SavedCard({
           {!fit && application && (
             <span className="self-start rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
               Candidatura: {application.status}
+              {job.source === "devscout" ? " · via DevScout" : ""}
             </span>
           )}
 

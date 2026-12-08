@@ -27,6 +27,8 @@ import type {
 import { ProfileExistsPipe } from '../common/pipes/profile-exists.pipe';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { ApplicationService } from './application.service';
+import { devScoutImportSchema } from './devscout.schema';
+import type { DevScoutImportInput } from './devscout.schema';
 
 @Controller('applications')
 export class ApplicationController {
@@ -50,6 +52,20 @@ export class ApplicationController {
     input: CreateApplicationInput,
   ): Promise<Application> {
     return this.applicationService.create(input);
+  }
+
+  /**
+   * Candidatura que o DevScout já enviou, registrada pelo importador local
+   * (`scripts/devscout-import.mjs`). Local-only como os demais endpoints: a
+   * API só escuta em 127.0.0.1 (§2). Candidatura ativa existente vira 409, e
+   * o importador registra como "já aplicado" — nunca uma segunda candidatura.
+   */
+  @Post('devscout')
+  importDevScout(
+    @Body(new ZodValidationPipe(devScoutImportSchema))
+    input: DevScoutImportInput,
+  ): Promise<Application> {
+    return this.applicationService.importDevScout(input);
   }
 
   @Patch(':id')

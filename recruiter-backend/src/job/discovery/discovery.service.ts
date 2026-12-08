@@ -112,6 +112,13 @@ export class DiscoveryService {
     skills: string[];
     preferences: JobPreferences;
     excludedUrls: Set<string>;
+    /**
+     * Chaves (empresa + título) já resolvidas. Opcional para não quebrar
+     * chamadores antigos: sem ele, só a URL exclui — como antes. A URL não
+     * basta para vaga aplicada sem link (DevScout) nem para a mesma vaga em
+     * dois portais com URLs diferentes.
+     */
+    excludedKeys?: Set<string>;
     cursor?: string;
     sort?: JobSort;
     drill?: JobDrilldown;
@@ -145,7 +152,11 @@ export class DiscoveryService {
     // Agrupar depois de tirar o resolvido: descartado o anúncio da frente, o
     // seguinte assume o card. A chave do cursor é a do anúncio que encabeça.
     const unseen = groupSameJob(
-      ranked.filter(({ job }) => !params.excludedUrls.has(job.url)),
+      ranked.filter(
+        ({ job }) =>
+          !params.excludedUrls.has(job.url) &&
+          !params.excludedKeys?.has(sameJobKey(job)),
+      ),
     );
 
     // Chave ordenável, e não deslocamento: o usuário descarta vagas entre uma

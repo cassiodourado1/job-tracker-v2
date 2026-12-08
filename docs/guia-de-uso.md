@@ -542,6 +542,59 @@ não muda status e não acessa o LinkedIn. O endpoint que ele usa
 O modo sem IA do agente diário (`scripts/agente-diario.mjs`) não muda com
 isso: ele continua salvando as vagas encontradas sem análise.
 
+## Candidaturas do DevScout
+
+O DevScout envia candidaturas por você, fora do app. Para essas vagas não
+voltarem na busca nem serem enviadas de novo, o Sol registra cada uma delas
+como candidatura no app — com o selo **DevScout** no card e em *Minhas
+vagas → Já me candidatei*.
+
+O fluxo tem quatro passos:
+
+1. O Sol lê os Enviados do Gmail e deixa um arquivo por dia em
+   `~/agente-vagas/devscout-aplicadas-AAAA-MM-DD.json`. A fonte é o Gmail, e
+   não o e-mail-resumo do DevScout: o resumo corta lotes grandes (um lote de
+   50 mostrou só ~15), e o painel exigiria sessão logada. O e-mail enviado
+   traz empresa e cargo, mas não o link da vaga — por isso o registro é
+   casado por empresa + cargo, e não por URL.
+2. O agente diário das 9h importa os arquivos pendentes sozinho, depois da
+   rodada. Ou rode à mão: `node scripts/devscout-import.mjs` (ou com a data:
+   `node scripts/devscout-import.mjs 2026-12-07`).
+
+   Para registrar no mesmo dia, agende a importação intradia (uma única
+   vez): `scripts/instalar-importador-devscout.sh` — ela roda às 11:05,
+   15:05 e 18:05, logo depois de o Sol escrever o arquivo do dia. Para
+   tirar o agendamento: `scripts/instalar-importador-devscout.sh --remover`.
+   A importação intradia precisa da API no ar (`127.0.0.1:3333`); se ela
+   estiver parada, o arquivo fica pendente para as 9h do dia seguinte.
+
+   Mesmo antes da importação, a vaga já some da busca: a descoberta lê
+   também as chaves dos arquivos pendentes em `~/agente-vagas/`, então a
+   proteção vale desde que o Sol escreve o arquivo (8h, 11h, 15h e 18h),
+   e não só depois das 9h. Arquivo ausente ou inválido é ignorado, e a
+   busca segue só com o banco — nunca é derrubada por ele.
+3. O importador registra cada candidatura com `POST /applications/devscout`.
+   Se a vaga já estava salva — mesmo com outro link —, é ela que fica, sem
+   criar uma segunda vaga. Se não estava, é criada sem link, com a fonte
+   `devscout`. Candidatura já registrada vira "já aplicado" e não duplica.
+4. O arquivo vai para `~/agente-vagas/processados/`, e o que aconteceu fica
+   em `~/agente-vagas/importacao-devscout.log`.
+
+Entrada que não passa na validação (empresa ou cargo vazio, modalidade fora
+de `remoto | hibrido | presencial`, data de envio inválida ou no futuro) vai
+para o log e é pulada. As outras entradas do mesmo arquivo seguem
+normalmente. Se a importação falhar, a rodada do agente diário **não** é
+derrubada: o arquivo pendente é tentado de novo no dia seguinte.
+
+O importador só fala com `127.0.0.1:3333`. Não candidata, não envia nada,
+não muda status de candidatura existente e não acessa o LinkedIn: ele só
+registra candidaturas que já foram enviadas, fora do app.
+
+Conferir a conta: o número de candidaturas importadas deve bater com os
+Enviados do Gmail do dia, e não com o e-mail-resumo (que corta lotes
+grandes). O painel do DevScout, com o link da sessão de cada lote, é o
+recurso manual quando os dois não batem.
+
 ## Veredito por código
 
 Opcional. O app pode calcular um veredito de aderência **sem IA**, por código:

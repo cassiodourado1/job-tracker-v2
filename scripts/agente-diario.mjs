@@ -20,6 +20,15 @@
  * que aparece na Seleção com o selo "Sol". Este script não muda com isso: o
  * modo sem IA continua salvando as vagas encontradas sem análise.
  *
+ * Candidaturas do DevScout: o Sol lê os Enviados do Gmail e deixa um arquivo
+ * por dia em ~/agente-vagas/devscout-aplicadas-AAAA-MM-DD.json. Depois da
+ * rodada, este script importa os pendentes com
+ * `scripts/devscout-import.mjs`, que registra cada candidatura com
+ * `POST /applications/devscout`. A vaga some da busca e aparece em Minhas
+ * vagas com o selo "DevScout": é a trava contra se candidatar duas vezes à
+ * mesma vaga. Se a importação falhar, a rodada NÃO é derrubada: fica o
+ * registro no log e o arquivo pendente é tentado de novo no dia seguinte.
+ *
  * O que ele NUNCA faz: candidatar, enviar formulário, descartar vaga, mudar
  * status de candidatura ou acessar o LinkedIn (§5).
  *
@@ -41,6 +50,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseOptions } from './agente/opcoes.mjs';
 import { plain, runRound } from './agente/rodada.mjs';
+import { importPendingFiles } from './devscout-import.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const API = process.env.AGENTE_API ?? 'http://127.0.0.1:3333';
@@ -186,6 +196,35 @@ async function main(options) {
       await log(`Fontes que falharam nesta rodada: ${summary.failedSources.join(', ')}.`);
     }
     await writeFile(join(DIR, 'estado.json'), JSON.stringify(state, null, 2));
+
+    // Candidaturas do DevScout: registra as que o Sol deixou no dia. A
+    // importação NUNCA derruba a rodada: se falhar, fica o registro no log e
+    // o arquivo pendente é tentado de novo no dia seguinte.
+    try {
+      // O `api` daqui manda o corpo como objeto; o importador espera o corpo
+      // já em texto, como o `apiCall` de sol-import faz.
+      const devScoutApi = (path, { method, body } = {}) =>
+        api(path, {
+          method,
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      const devScout = await importPendingFiles({
+        api: devScoutApi,
+        profileId: profile.id,
+        dataDir: DIR,
+        processedDir: join(DIR, 'processados'),
+        logFile: join(DIR, 'importacao-devscout.log'),
+      });
+      if (devScout.files) {
+        await log(
+          `DevScout: ${devScout.imported} candidaturas importadas, ${devScout.skipped} puladas (${devScout.files} arquivos).`,
+        );
+      }
+    } catch (error) {
+      await log(
+        `DevScout: importação falhou (${plain(error.message, 200)}). Os arquivos pendentes ficam para amanhã.`,
+      );
+    }
 
     const analyzed = summary.analyses.filter((a) => a.fit).length;
     const good = summary.analyses.filter((a) => ['forte', 'boa'].includes(a.fit?.verdict)).length;

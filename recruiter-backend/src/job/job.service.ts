@@ -28,6 +28,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 import type { JobModel } from '../generated/prisma/models';
 import { canonicalJobUrl } from './discovery/canonical-url';
+import { effectiveDevScoutSource } from './devscout-source';
+import { sameJobKey } from './discovery/grouping';
+import { pendingDevScoutKeys } from './discovery/pending-devscout-keys';
 import { buildDashboard } from './dashboard';
 import { DiscoveryService } from './discovery/discovery.service';
 
@@ -71,6 +74,8 @@ export class JobService {
     const resume = resumeSchema.safeParse(profile.resume);
     const preferences = jobPreferencesSchema.safeParse(profile.jobPreferences);
 
+    const resolved = await this.resolved(params.profileId);
+
     const result = await this.discoveryService.discover({
       q: params.q,
       expanded: params.expanded,
@@ -80,7 +85,8 @@ export class JobService {
       preferences: preferences.success
         ? preferences.data
         : defaultJobPreferences,
-      excludedUrls: await this.resolvedUrls(params.profileId),
+      excludedUrls: resolved.urls,
+      excludedKeys: resolved.keys,
       cursor: params.cursor,
       sort: params.sort ?? DEFAULT_JOB_SORT,
       drill: {
@@ -157,35 +163,55 @@ export class JobService {
   }
 
   /**
-   * URLs que este perfil já resolveu, e que não devem voltar na fila.
+   * O que este perfil já resolveu, e que não deve voltar na fila — por URL e
+   * por chave (empresa + título).
+   *
+   * A URL sozinha não basta mais: uma candidatura do DevScout chega sem URL,
+   * e a mesma vaga aparece em portais diferentes com URLs diferentes. A
+   * chave é o mesmo critério que agrupa anúncios na tela (`sameJobKey`).
    *
    * Salvas NÃO bastam: `unsave` apaga só o `SavedJob`, e a `Application`
    * sobrevive (`onDelete: Restrict`). Sem o segundo braço, uma vaga em que
    * você já se candidatou e depois tirou das salvas volta como novidade — o
    * pior erro possível numa tela que promete só mostrar o que você não viu.
    */
-  private async resolvedUrls(profileId: string): Promise<Set<string>> {
+  private async resolved(
+    profileId: string,
+  ): Promise<{ urls: Set<string>; keys: Set<string> }> {
     const [jobs, dismissed] = await Promise.all([
       this.prisma.job.findMany({
         where: {
-          url: { not: null },
           OR: [
             { savedBy: { some: { profileId } } },
             { applications: { some: { profileId, deletedAt: null } } },
           ],
         },
-        select: { url: true },
+        select: { url: true, company: true, title: true },
       }),
       this.prisma.dismissedJob.findMany({
         where: { profileId },
-        select: { jobUrl: true },
+        select: { jobUrl: true, company: true, title: true },
       }),
     ]);
 
-    return new Set([
-      ...jobs.map((row) => row.url).filter((url) => url !== null),
-      ...dismissed.map((row) => row.jobUrl),
-    ]);
+    // Chaves pendentes do DevScout: vagas que o Sol já escreveu em
+    // ~/agente-vagas/ mas que ainda não foram importadas para o banco.
+    // Sem isto, uma candidatura feita durante o dia só sumiria da busca
+    // na importação das 9h do dia seguinte. Arquivo ausente ou inválido
+    // volta vazio e a busca segue só com o banco — nunca derruba a busca.
+    const pending = await pendingDevScoutKeys();
+
+    return {
+      urls: new Set([
+        ...jobs.map((row) => row.url).filter((url) => url !== null),
+        ...dismissed.map((row) => row.jobUrl),
+      ]),
+      keys: new Set([
+        ...jobs.map((row) => sameJobKey(row)),
+        ...dismissed.map((row) => sameJobKey(row)),
+        ...pending,
+      ]),
+    };
   }
 
   /**
@@ -336,7 +362,7 @@ export class JobService {
           include: {
             applications: {
               where: { profileId, deletedAt: null },
-              select: { id: true, status: true },
+              select: { id: true, status: true, notes: true },
               take: 1,
             },
             jobFits: { where: { profileId } },
@@ -350,15 +376,28 @@ export class JobService {
       },
     });
 
-    return rows.map((row) => ({
-      jobId: row.jobId,
-      savedAt: row.savedAt.toISOString(),
-      job: toJobDto(row.job),
-      origin: row.origin,
-      application: row.job.applications[0] ?? null,
-      fit: fitSummary(row.job.jobFits[0]),
-      tailored: row.job.resumeVersions.length > 0,
-    }));
+    return rows.map((row) => {
+      const application = row.job.applications[0] ?? null;
+      const job = toJobDto(row.job);
+
+      return {
+        jobId: row.jobId,
+        savedAt: row.savedAt.toISOString(),
+        // Fonte efetiva: a nota da candidatura também marca DevScout
+        // (ver effectiveDevScoutSource). A `notes` não vai para a tela —
+        // o contrato de SavedJob só tem id e status na candidatura.
+        job: {
+          ...job,
+          source: effectiveDevScoutSource(job.source, application?.notes),
+        },
+        origin: row.origin,
+        application: application
+          ? { id: application.id, status: application.status }
+          : null,
+        fit: fitSummary(row.job.jobFits[0]),
+        tailored: row.job.resumeVersions.length > 0,
+      };
+    });
   }
 
   async unsave(profileId: string, jobId: string): Promise<void> {
