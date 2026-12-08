@@ -18,6 +18,7 @@ export const WATCHED_PLATFORMS = [
   'lever',
   'ashby',
   'workday',
+  'smartrecruiters',
 ] as const;
 
 export type WatchedPlatform = (typeof WATCHED_PLATFORMS)[number];
@@ -40,6 +41,7 @@ export const WATCHED_PLATFORM_LABELS: Record<WatchedPlatform, string> = {
   lever: 'Lever',
   ashby: 'Ashby',
   workday: 'Workday',
+  smartrecruiters: 'SmartRecruiters',
 };
 
 /** Subdomínios da própria plataforma, que não são empresa nenhuma. */
@@ -110,6 +112,11 @@ export function watchedCompanyFromUrl(raw: string): WatchedCompany | null {
 
   const ashby = pathOf('jobs.ashbyhq.com');
   if (ashby) return { platform: 'ashby', slug: ashby };
+
+  // SmartRecruiters: `careers.smartrecruiters.com/<empresa>` (página de vagas)
+  // e `jobs.smartrecruiters.com/<empresa>/<id>` (uma vaga). O slug é a empresa.
+  const smartrecruiters = pathOf('careers.smartrecruiters.com', 'jobs.smartrecruiters.com');
+  if (smartrecruiters) return { platform: 'smartrecruiters', slug: smartrecruiters };
 
   // Workday: `<empresa>.wd<N>.myworkdayjobs.com/[idioma/]<Site>`. O site
   // diferencia maiúsculas ("AccentureCareers") e vem logo depois do idioma,

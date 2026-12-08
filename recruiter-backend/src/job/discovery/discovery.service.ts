@@ -24,6 +24,12 @@ import { NerdinSource } from './sources/nerdin';
 import { RemotarSource } from './sources/remotar';
 import { CompanyPagesSource } from './sources/company-pages';
 import { RebaseJobsSource } from './sources/rebase';
+import { GithubIssuesSource } from './sources/github-issues';
+import { JobRadarSource } from './sources/jobradar';
+import { CwiSource } from './sources/cwi';
+import { TessaSource } from './sources/tessa';
+import { VibeCodersSource } from './sources/vibecoders';
+import { SmartRecruitersSource } from './sources/smartrecruiters';
 import { RemoteOkSource, RemotiveSource } from './sources/remote-boards';
 import { matchesDrilldown } from '../dashboard';
 import { matches, matchesTerm } from './filters';
@@ -77,6 +83,7 @@ export class DiscoveryService {
   constructor(prisma: PrismaService, config: ConfigService<Env, true>) {
     const watchlist = watchlistFrom(config);
     const rebaseToken = config.get('REBASE_JOBS_TOKEN', { infer: true });
+    const jobradarKey = config.get('JOBRADAR_API_KEY', { infer: true });
 
     this.sources = [
       new GupySource(),
@@ -97,6 +104,13 @@ export class DiscoveryService {
       new NerdinSource(),
       new GeekHunterSource(),
       ...(rebaseToken ? [new RebaseJobsSource(rebaseToken)] : []),
+      // Repositório de issues com vagas do dia: a janela é só o topo da lista.
+      new GithubIssuesSource(),
+      new CwiSource(),
+      new TessaSource(),
+      new VibeCodersSource(),
+      new SmartRecruitersSource(watchlist.smartrecruiters),
+      ...(jobradarKey ? [new JobRadarSource(jobradarKey)] : []),
       // Por último: a ordem do array é prioridade de deduplicação, e o alerta
       // é o registro mais pobre de qualquer vaga que ele compartilhe — não
       // traz descrição. Se a mesma vaga vier do Greenhouse, a versão rica vence.
