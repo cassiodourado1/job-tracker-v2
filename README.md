@@ -45,7 +45,7 @@ assistido para antes do envio. Sugestões de status por IA precisam de confirma�
 | Agente diário | Procura vagas novas todo dia e as deixa na Seleção do agente, sem IA por padrão | Nenhuma por padrão; agendamento no macOS. A análise automática por IA é opcional (`--com-ia`) |
 
 As fontes incluem Gupy, Remotar, Nerdin, GeekHunter, Programathor, Remotive,
-Remote OK, Rebase Jobs, JobRadar, CWI, Tessa Talent, Vibe Coders, o repositório
+Remote OK, Rebase Jobs, JobRadar, CWI, Tessa Talent, Vibe Coders, Get on Board, o repositório
 velrino/jobs e boards de empresas. Rebase Jobs e JobRadar pedem uma chave
 pessoal; sem ela, a fonte fica desligada. Empresas acompanhadas podem usar
 Gupy, InHire, Greenhouse, Lever, Ashby, Workday ou SmartRecruiters. O LinkedIn entra exclusivamente pelos

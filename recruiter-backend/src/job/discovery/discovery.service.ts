@@ -30,6 +30,7 @@ import { CwiSource } from './sources/cwi';
 import { TessaSource } from './sources/tessa';
 import { VibeCodersSource } from './sources/vibecoders';
 import { SmartRecruitersSource } from './sources/smartrecruiters';
+import { GetOnBoardSource } from './sources/getonbrd';
 import { RemoteOkSource, RemotiveSource } from './sources/remote-boards';
 import { matchesDrilldown } from '../dashboard';
 import { matches, matchesTerm } from './filters';
@@ -111,6 +112,7 @@ export class DiscoveryService {
       new VibeCodersSource(),
       new SmartRecruitersSource(watchlist.smartrecruiters),
       ...(jobradarKey ? [new JobRadarSource(jobradarKey)] : []),
+      new GetOnBoardSource(),
       // Por último: a ordem do array é prioridade de deduplicação, e o alerta
       // é o registro mais pobre de qualquer vaga que ele compartilhe — não
       // traz descrição. Se a mesma vaga vier do Greenhouse, a versão rica vence.

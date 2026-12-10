@@ -68,6 +68,7 @@ const SOURCE_LABELS: Record<string, string> = {
   tessa: "Tessa Talent",
   vibecoders: "Vibe Coders",
   smartrecruiters: "SmartRecruiters",
+  getonbrd: "Get on Board",
 };
 
 const WORK_MODEL_LABELS: Record<string, string> = {

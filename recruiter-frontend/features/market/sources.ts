@@ -40,6 +40,7 @@ const LABELS: Record<string, string> = {
   tessa: "Tessa Talent",
   vibecoders: "Vibe Coders",
   smartrecruiters: "SmartRecruiters",
+  getonbrd: "Get on Board",
   [OTHER]: "Outras",
 };
 
