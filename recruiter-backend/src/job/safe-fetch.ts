@@ -307,6 +307,25 @@ export async function fetchPublicJson(
   }
 }
 
+/**
+ * Feed XML público (o de vagas do Get on Board). Mesma defesa do JSON: a URL
+ * vem de constante do código, então o que vale é o teto de tamanho, o timeout
+ * e a checagem de tipo. O feed tinha 2,7 MB em dez/2026; o teto de 4 MB deixa
+ * folga para ele crescer.
+ */
+const MAX_FEED_BYTES = 4 * 1024 * 1024;
+
+export async function fetchPublicFeed(rawUrl: string): Promise<string> {
+  const { body } = await fetchCapped(rawUrl, {
+    accept: 'application/xml,text/xml',
+    allowedContent: ['application/xml', 'text/xml'],
+    maxBytes: MAX_FEED_BYTES,
+    wrongTypeMessage: 'O link não aponta para um feed XML.',
+  });
+
+  return body;
+}
+
 interface FetchOptions {
   headers?: Record<string, string>;
   /** Presente: POST com este JSON no corpo. */
