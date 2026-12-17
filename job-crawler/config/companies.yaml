@@ -325,3 +325,50 @@ companies:
   - {name: "Topmind", url: "https://jobs.quickin.io/topmind/jobs"}
   - {name: "Datatem", url: "https://jobs.quickin.io/datatem/jobs"}
   - {name: "Weon", url: "https://jobs.quickin.io/weon/jobs"}
+  # Sites proprios nacionais (17/12/2026): pagina de carreiras da propria
+  # empresa, validada com coleta real controlada (PoliteClient, robots
+  # respeitado, sem contornar bloqueio) e pelo menos 1 vaga real coletada
+  # na validacao. Evidencia completa: docs/sites-proprios-2026-12-17.md.
+  # Homine Tecnologia e Mirante Tecnologia ja eram sementes (home) e
+  # passaram a coletar com o adaptador de site proprio; nao duplicar aqui.
+  - {name: "Econverse", url: "https://www.econverse.com.br/trabalhe-conosco"}
+  - {name: "Cobasi", url: "https://www.cobasi.com.br/institucional/trabalhe-conosco"}
+  - {name: "Digitro", url: "https://digitro.com/trabalhe-conosco/"}
+  - {name: "Khomp", url: "https://www.khomp.com/carreira/"}
+  - {name: "Consistem", url: "https://consistem.com.br/vagas/"}
+  - {name: "Ainda Vou Voar", url: "https://sim.aindavouvoar.com.br/o/carreiras/"}
+  - {name: "Jurid IA", url: "https://www.juridia.com.br/trabalhe-conosco"}
+  - {name: "Captar Agrobusiness", url: "https://captaragro.com.br/trabalhe-conosco/"}
+  - {name: "Implanta", url: "https://implanta.net.br/trabalhe-conosco/"}
+  - {name: "XTesting", url: "https://xtesting.com.br/jobs/"}
+  - {name: "Fortes Tecnologia", url: "https://www.fortestecnologia.com.br/trabalhe-conosco/"}
+  - {name: "Tron Informatica", url: "https://www.tron.com.br/carreiras/"}
+  - {name: "FGV", url: "https://portal.fgv.br/trabalhe-conosco"}
+  - {name: "Dalia", url: "https://dalia.com.br/trabalhe-conosco/"}
+  - {name: "Spedy", url: "https://spedy.com.br/carreiras"}
+  - {name: "Inventti", url: "https://inventti.com.br/vagas/"}
+  - {name: "WL Tech", url: "https://wltech.com.br/trabalhe-conosco"}
+  - {name: "Grupo JSI", url: "https://grupojsi.com/trabalhe-conosco/"}
+  - {name: "Toccato", url: "https://toccato.com.br/trabalhe-conosco/"}
+  - {name: "ISBrasil", url: "https://www.isbrasil.com.br/carreiras/"}
+  - {name: "Etools", url: "https://www.etsi.com.br/trabalhe-conosco/vagas"}
+  - {name: "Yogh", url: "https://www.yogh.com.br/trabalhe-conosco/"}
+  - {name: "Agencia Pine", url: "https://www.agenciapine.com.br/trabalhe-conosco"}
+  - {name: "Vitalis Group", url: "https://vitalisgroup.com.br/trabalhe-conosco/"}
+  - {name: "Ramper", url: "https://www.ramper.com.br/vagas"}
+  - {name: "Innoscience", url: "https://innoscience.com.br/trabalhe-conosco/"}
+  - {name: "Blue Marketing", url: "https://bluemarketingassessoria.com.br/trabalhe-conosco"}
+  - {name: "Memory", url: "https://memory.com.br/trabalhe-conosco/"}
+  - {name: "SAN Internet", url: "https://www.saninternet.com/trabalhe-conosco"}
+  - {name: "Generalbelt", url: "https://mail.generalbelt.com.br/trabalhe-conosco"}
+  - {name: "Odin Compressores", url: "https://www.odincompressores.com.br/trabalhe-conosco"}
+  - {name: "Digitale", url: "https://digitale.com.br/trabalhe-conosco/"}
+  - {name: "Tetra Educacao", url: "https://tetraeducacao.com.br/vagas"}
+  - {name: "Irmen", url: "https://irmen.com.br/trabalhe-conosco/"}
+  - {name: "Real Custo", url: "https://realcusto.com/vagas/"}
+  - {name: "Orbee Labs", url: "https://www.orbeelabs.com/carreiras"}
+  - {name: "AXS Ai MID", url: "https://www.axsmid.com.br/carreiras/"}
+  - {name: "Taking", url: "https://www.taking.com.br/carreiras"}
+  - {name: "TwoBrains Technology", url: "https://www.twobrainstechnology.com/pt/careers"}
+  - {name: "Performa.AI", url: "https://www.performa.ai/jobs"}
+  - {name: "Moviq", url: "https://www.moviq.com/carreiras"}
