@@ -1,0 +1,14 @@
+[Unit]
+Description=Job Crawler - coleta de vagas (alimenta o job-tracker)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/job-crawler
+EnvironmentFile=/home/ubuntu/job-crawler/.env
+ExecStart=/home/ubuntu/job-crawler/.venv/bin/job-crawler run-once --max-jobs 250
+MemoryMax=512M
+CPUQuota=50%
+Nice=10

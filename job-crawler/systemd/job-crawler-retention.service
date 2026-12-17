@@ -1,0 +1,13 @@
+[Unit]
+Description=Job Crawler - retencao de vagas fechadas ha mais de 90 dias
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/job-crawler
+EnvironmentFile=/home/ubuntu/job-crawler/.env
+ExecStart=/home/ubuntu/job-crawler/.venv/bin/job-crawler retention --days 90 --apply
+MemoryMax=256M
+Nice=10

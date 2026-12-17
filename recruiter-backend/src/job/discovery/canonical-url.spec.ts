@@ -162,6 +162,40 @@ describe('canonicalJobUrl · fontes existentes não regridem', () => {
     );
   });
 
+  describe('site próprio que identifica a vaga por query', () => {
+    it('preserva o ?id= e descarta o rastreio', () => {
+      expect(
+        canonicalJobUrl(
+          'https://empresa-exemplo.example/vagas/detalhe?id=42&utm_source=newsletter',
+        ),
+      ).toBe('https://empresa-exemplo.example/vagas/detalhe?id=42');
+    });
+
+    it('ids diferentes continuam vagas diferentes', () => {
+      expect(
+        canonicalJobUrl('https://empresa-exemplo.example/vagas?id=1'),
+      ).not.toBe(canonicalJobUrl('https://empresa-exemplo.example/vagas?id=2'));
+    });
+
+    it('é idempotente e independe da ordem dos parâmetros', () => {
+      const uma = canonicalJobUrl(
+        'https://empresa-exemplo.example/vagas?vaga=7&id=42',
+      );
+
+      expect(uma).toBe('https://empresa-exemplo.example/vagas?id=42&vaga=7');
+      expect(canonicalJobUrl(uma as string)).toBe(uma);
+    });
+
+    it('plataforma conhecida continua sem query: lá é rastreio', () => {
+      expect(canonicalJobUrl('https://acme.gupy.io/jobs/123?id=999')).toBe(
+        'https://acme.gupy.io/jobs/123',
+      );
+      expect(
+        canonicalJobUrl('https://boards.greenhouse.io/acme/jobs/1?id=999'),
+      ).toBe('https://boards.greenhouse.io/acme/jobs/1');
+    });
+  });
+
   it('recusa o que não é http', () => {
     expect(canonicalJobUrl('javascript:alert(1)')).toBeNull();
     expect(canonicalJobUrl('não é url')).toBeNull();

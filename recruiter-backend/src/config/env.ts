@@ -141,6 +141,30 @@ export const envSchema = z.object({
   DISCOVERY_ASHBY_BOARDS: boardList,
   DISCOVERY_LEVER_BOARDS: boardList,
   DISCOVERY_SMARTRECRUITERS_BOARDS: boardList,
+  /**
+   * Leitura da staging do job-crawler (`crawler.v1_jobs`, mesmo banco pelo
+   * túnel). Limite e janela são teto de leitura, não filtro de perfil: o
+   * corte acontece antes dos filtros da descoberta, então subir o limite é
+   * a resposta quando o log avisar que ele foi atingido.
+   */
+  DISCOVERY_CRAWLER_LIMIT: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(2000)
+    .default(500),
+  DISCOVERY_CRAWLER_WINDOW_DAYS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(90)
+    .default(30),
+  DISCOVERY_CRAWLER_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(15000)
+    .default(4000),
   /** Ver `senderList`. Vazio: a tela Hoje não mostra a busca de resgate. */
   RECRUITING_RESCUE_SENDERS: senderList,
   IMAP_SYNC_ON_BOOT: z.preprocess(

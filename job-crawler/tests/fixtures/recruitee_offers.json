@@ -1,0 +1,46 @@
+{
+ "offers": [
+  {
+   "id": 2001,
+   "title": "Pessoa Desenvolvedora Front End Senior",
+   "slug": "dev-front-end-senior",
+   "company_name": "Empresa Exemplo",
+   "city": "Curitiba",
+   "state_name": "Parana",
+   "country": "Brasil",
+   "location": "Curitiba, Parana, Brasil",
+   "remote": false,
+   "hybrid": true,
+   "on_site": true,
+   "employment_type_code": "fulltime_permanent",
+   "experience_code": "experienced",
+   "published_at": "2026-12-10 10:00:00 UTC",
+   "status": "published",
+   "careers_url": "https://empresa-exemplo.recruitee.com/o/dev-front-end-senior",
+   "description": "<p>Descricao sintetica.</p>",
+   "requirements": "<p>Requisitos sinteticos.</p>",
+   "salary": {}
+  },
+  {
+   "id": 2002,
+   "title": "Pessoa Desenvolvedora Full Stack Pleno",
+   "slug": "dev-full-stack-pleno",
+   "company_name": "Empresa Exemplo",
+   "city": "Remoto",
+   "state_name": "",
+   "country": "Brasil",
+   "location": "Remoto, Brasil",
+   "remote": true,
+   "hybrid": false,
+   "on_site": false,
+   "employment_type_code": "fulltime_permanent",
+   "experience_code": "mid",
+   "published_at": "2026-12-11 10:00:00 UTC",
+   "status": "published",
+   "careers_url": "https://empresa-exemplo.recruitee.com/o/dev-full-stack-pleno",
+   "description": "<p>Descricao sintetica.</p>",
+   "requirements": "",
+   "salary": {}
+  }
+ ]
+}

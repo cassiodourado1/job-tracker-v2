@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Vagas</title>
+<entry><title>Dev Vue Senior</title><link rel="alternate" href="https://exemplo.example/vagas/vue-senior"/>
+<id>urn:vaga:42</id><summary>Remoto PJ</summary><updated>2026-12-15T10:00:00Z</updated></entry>
+<entry><title>Dev Vue Senior</title><link href="https://exemplo.example/vagas/vue-senior"/></entry>
+</feed>

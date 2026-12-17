@@ -1,0 +1,284 @@
+"""Acesso ao schema crawler. Fila SKIP LOCKED + staging idempotente."""
+from __future__ import annotations
+
+import json
+import os
+
+import psycopg
+from psycopg.rows import dict_row
+
+from .models import Company, JobRecord
+
+
+def conectar() -> psycopg.Connection:
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        raise RuntimeError("DATABASE_URL nao definida (ver .env.example)")
+    return psycopg.connect(url, row_factory=dict_row)
+
+
+def migrar(conn: psycopg.Connection, sql: str) -> None:
+    with conn.cursor() as cur:
+        cur.execute(sql)
+    conn.commit()
+
+
+def upsert_company(conn: psycopg.Connection, e: Company) -> int:
+    with conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO crawler.companies
+                 (name, domain, careers_url, platform, covered_by_tracker, status, last_checked_at)
+               VALUES (%s,%s,%s,%s,%s,%s,now())
+               ON CONFLICT (domain) DO UPDATE SET
+                 name=EXCLUDED.name, careers_url=EXCLUDED.careers_url,
+                 platform=EXCLUDED.platform,
+                 covered_by_tracker=EXCLUDED.covered_by_tracker,
+                 status=EXCLUDED.status, last_checked_at=now(), updated_at=now()
+               RETURNING id""",
+            (e.name, e.domain, e.careers_url, e.platform,
+             e.covered_by_tracker, e.status))
+        cid = cur.fetchone()["id"]
+        if e.careers_url and not e.covered_by_tracker and e.status == "monitored":
+            kind = e.platform or "html"
+            cur.execute(
+                """INSERT INTO crawler.sources (company_id, kind, url)
+                   VALUES (%s,%s,%s) ON CONFLICT (url) DO UPDATE SET kind=EXCLUDED.kind, company_id=EXCLUDED.company_id""",
+                (cid, kind, e.careers_url))
+    conn.commit()
+    return cid
+
+
+def enfileirar_coletas(conn: psycopg.Connection, force: bool = False) -> int:
+    """Cria job pra cada fonte vencida sem job pendente/rodando."""
+    vencida = "true" if force else (
+        "s.last_run_at IS NULL OR s.last_run_at < "
+        "now() - make_interval(mins => s.interval_minutes)")
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""INSERT INTO crawler.crawl_jobs (source_id, kind)
+               SELECT s.id, 'collect' FROM crawler.sources s
+               WHERE s.enabled AND ({vencida})
+                 AND NOT EXISTS (SELECT 1 FROM crawler.crawl_jobs j
+                                 WHERE j.source_id = s.id
+                                   AND j.status IN ('pending','running'))
+               RETURNING id""")
+        n = len(cur.fetchall())
+    conn.commit()
+    return n
+
+
+def pegar_job(conn: psycopg.Connection) -> dict | None:
+    """Reserva um job com SKIP LOCKED; recupera running sem heartbeat > 15min."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """UPDATE crawler.crawl_jobs SET status='pending'
+               WHERE status='running' AND heartbeat_at < now() - interval '15 minutes'""")
+        cur.execute(
+            """UPDATE crawler.crawl_jobs SET status='running',
+                 heartbeat_at=now(), attempts=attempts+1
+               WHERE id = (SELECT id FROM crawler.crawl_jobs
+                           WHERE status='pending' AND run_after <= now()
+                           ORDER BY run_after FOR UPDATE SKIP LOCKED LIMIT 1)
+               RETURNING *""")
+        job = cur.fetchone()
+    conn.commit()
+    return job
+
+
+def concluir_job(conn: psycopg.Connection, job_id: int, status: str,
+                 erro: str | None = None) -> None:
+    with conn.cursor() as cur:
+        if status == "failed":
+            # backoff exponencial simples, respeitando max_attempts
+            cur.execute(
+                """UPDATE crawler.crawl_jobs SET
+                     status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'pending' END,
+                     run_after = now() + make_interval(mins => 30 * attempts),
+                     last_error = %s
+                   WHERE id = %s""", (erro, job_id))
+        else:
+            cur.execute(
+                "UPDATE crawler.crawl_jobs SET status=%s, last_error=%s WHERE id=%s",
+                (status, erro, job_id))
+    conn.commit()
+
+
+def gravar_vagas(conn: psycopg.Connection, vagas: list[JobRecord],
+                 source_id: int | None = None) -> tuple[int, int, int, int]:
+    """Upsert idempotente em staging por (source_id, identity_key).
+
+    Retorna (total, novas, reativadas, fechadas_explicitas).
+    Reencontrar reativa mesmo sem mudanca de conteudo: zera miss_count,
+    limpa closed_at, preserva first_seen_at.
+    """
+    for v in vagas:
+        if source_id is not None:
+            v.source_id = source_id
+    novas = reativadas = fechadas = 0
+    with conn.cursor() as cur:
+        if source_id is not None and vagas:
+            # Adota linhas legadas sem fonte com a mesma identidade.
+            cur.execute(
+                """UPDATE crawler.staging_jobs SET source_id = %s
+                   WHERE source_id IS NULL AND identity_key = ANY(%s)""",
+                (source_id, [v.identity_key for v in vagas]))
+        anteriores: dict[str, str] = {}
+        if source_id is not None and vagas:
+            cur.execute(
+                """SELECT identity_key, state FROM crawler.staging_jobs
+                   WHERE source_id = %s AND identity_key = ANY(%s)""",
+                (source_id, [v.identity_key for v in vagas]))
+            anteriores = {r["identity_key"]: r["state"] for r in cur.fetchall()}
+        for v in vagas:
+            estado = "closed" if v.explicit_closed else "active"
+            conflito = ("(source_id, identity_key) WHERE source_id IS NOT NULL "
+                        "AND identity_key IS NOT NULL"
+                        if v.source_id is not None else "(idempotency_key)")
+            cur.execute(
+                f"""INSERT INTO crawler.staging_jobs
+                     (idempotency_key, contract_version, source, source_id,
+                      source_key, identity_key, company, title, url,
+                      original_url, normalized_url, canonical_url, external_id,
+                      description, location, work_model, contract_type,
+                      seniority, salary_text, salary_min, salary_max,
+                      salary_currency, published_at, posted_at, content_hash,
+                      state, closed_at, payload)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                           %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                           CASE WHEN %s THEN now() ELSE NULL END,%s)
+                   ON CONFLICT {conflito} DO UPDATE SET
+                     last_seen_at=now(), absent_runs=0, miss_count=0,
+                     state=EXCLUDED.state,
+                     closed_at=CASE WHEN EXCLUDED.state='closed'
+                                    THEN COALESCE(crawler.staging_jobs.closed_at, now())
+                                    ELSE NULL END,
+                     company=EXCLUDED.company, title=EXCLUDED.title,
+                     url=EXCLUDED.url, original_url=EXCLUDED.original_url,
+                     normalized_url=EXCLUDED.normalized_url,
+                     canonical_url=EXCLUDED.canonical_url,
+                     external_id=EXCLUDED.external_id,
+                     description=EXCLUDED.description,
+                     location=EXCLUDED.location,
+                     work_model=EXCLUDED.work_model,
+                     contract_type=EXCLUDED.contract_type,
+                     seniority=EXCLUDED.seniority,
+                     salary_text=EXCLUDED.salary_text,
+                     salary_min=EXCLUDED.salary_min,
+                     salary_max=EXCLUDED.salary_max,
+                     salary_currency=EXCLUDED.salary_currency,
+                     published_at=COALESCE(EXCLUDED.published_at,
+                                           crawler.staging_jobs.published_at),
+                     posted_at=COALESCE(EXCLUDED.posted_at,
+                                        crawler.staging_jobs.posted_at),
+                     content_hash=EXCLUDED.content_hash,
+                     payload=EXCLUDED.payload
+                   RETURNING (xmax = 0) AS inserida""",
+                (v.idempotency_key, v.contract_version, v.source, v.source_id,
+                 v.source_key, v.identity_key, v.company, v.title, v.url,
+                 v.original_url, v.normalized_url, v.canonical_url,
+                 v.external_id, v.description, v.location, v.work_model,
+                 v.contract_type, v.seniority, v.salary_text, v.salary_min,
+                 v.salary_max, v.salary_currency, v.published_at,
+                 v.published_at, v.content_hash, estado, v.explicit_closed,
+                 json.dumps(v.model_dump(mode="json"))))
+            inserida = cur.fetchone()["inserida"]
+            if inserida:
+                novas += 1
+            elif anteriores.get(v.identity_key) == "closed" and estado == "active":
+                reativadas += 1
+            if v.explicit_closed:
+                fechadas += 1
+    conn.commit()
+    return len(vagas), novas, reativadas, fechadas
+
+
+def contar_ativas(conn: psycopg.Connection, source_id: int) -> int:
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT count(*) AS n FROM crawler.staging_jobs
+               WHERE source_id = %s AND state = 'active'""", (source_id,))
+        return cur.fetchone()["n"]
+
+
+def queda_anormal(ativas_antes: int, encontradas: int) -> bool:
+    """Queda anormal suspende fechamento por ausencia (parser quebrou?)."""
+    if encontradas == 0 and ativas_antes > 0:
+        return True
+    return ativas_antes >= 10 and encontradas < ativas_antes * 0.5
+
+
+def registrar_ausencias(conn: psycopg.Connection, source_id: int,
+                        identity_keys_presentes: list[str],
+                        complete: bool, limite: int = 3) -> int:
+    """Fecha apos `limite` ausencias em coletas COMPLETAS da mesma fonte.
+
+    Coleta parcial/falha/bloqueio nao conta ausencia. Retorna fechadas agora.
+    """
+    if not complete:
+        return 0
+    with conn.cursor() as cur:
+        cur.execute(
+            """UPDATE crawler.staging_jobs
+               SET miss_count = miss_count + 1,
+                   absent_runs = absent_runs + 1
+               WHERE source_id = %s AND state = 'active'
+                 AND NOT (identity_key = ANY(%s))""",
+            (source_id, identity_keys_presentes))
+        cur.execute(
+            """UPDATE crawler.staging_jobs
+               SET state = 'closed', closed_at = now()
+               WHERE source_id = %s AND state = 'active' AND miss_count >= %s
+               RETURNING identity_key""", (source_id, limite))
+        fechadas = len(cur.fetchall())
+    conn.commit()
+    return fechadas
+
+
+def iniciar_run(conn: psycopg.Connection, source_id: int) -> int:
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO crawler.runs (source_id) VALUES (%s) RETURNING id",
+            (source_id,))
+        run_id = cur.fetchone()["id"]
+    conn.commit()
+    return run_id
+
+
+def finalizar_run(conn: psycopg.Connection, run_id: int, status: str,
+                  completeness: str, pagination_complete: bool | None = None,
+                  jobs_found: int = 0, jobs_new: int = 0,
+                  jobs_closed: int = 0, jobs_reactivated: int = 0,
+                  http_status: int | None = None,
+                  error: str | None = None) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """UPDATE crawler.runs SET finished_at=now(), status=%s,
+                 completeness=%s, pagination_complete=%s, jobs_found=%s,
+                 jobs_new=%s, jobs_closed=%s, jobs_reactivated=%s,
+                 http_status=%s, error=%s
+               WHERE id=%s""",
+            (status, completeness, pagination_complete, jobs_found, jobs_new,
+             jobs_closed, jobs_reactivated, http_status, error, run_id))
+    conn.commit()
+
+
+def retencao_fechadas(conn: psycopg.Connection, dias: int = 90,
+                      apply: bool = False) -> int:
+    """Vagas fechadas ha mais de `dias`: dry-run por padrao, so conta."""
+    with conn.cursor() as cur:
+        if apply:
+            cur.execute(
+                """DELETE FROM crawler.staging_jobs
+                   WHERE state = 'closed' AND closed_at IS NOT NULL
+                     AND closed_at < now() - make_interval(days => %s)
+                   RETURNING identity_key""", (dias,))
+        else:
+            cur.execute(
+                """SELECT count(*) AS n FROM crawler.staging_jobs
+                   WHERE state = 'closed' AND closed_at IS NOT NULL
+                     AND closed_at < now() - make_interval(days => %s)""",
+                (dias,))
+            return cur.fetchone()["n"]
+        n = len(cur.fetchall())
+    conn.commit()
+    return n

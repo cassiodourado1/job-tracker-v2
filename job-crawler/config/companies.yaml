@@ -1,0 +1,311 @@
+# Sementes iniciais (levantamento 16/12/2026, grupo B: fora do tracker).
+# Discovery classifica e cadastra; plataforma ja suportada vira so registro.
+companies:
+  - {name: "Tribo", url: "https://tribo.vagas.solides.com.br"}
+  - {name: "E4 Agencia", url: "https://e4agencia.vagas.solides.com.br"}
+  - {name: "Agencia Newton", url: "https://agencianewton.vagas.solides.com.br"}
+  - {name: "Karizoda", url: "https://karizoda.vagas.solides.com.br"}
+  - {name: "FMX Solucoes", url: "https://fmx.vagas.solides.com.br"}
+  - {name: "Just Digital", url: "https://justdigitalbr.recruitee.com"}
+  - {name: "Crawly", url: "https://crawly.recruitee.com"}
+  - {name: "MIND Multiplan", url: "https://mindmultiplan.recruitee.com"}
+  - {name: "Dezetoro", url: "https://dezetoro.com"}
+  - {name: "CWI Software", url: "https://cwi.com.br"}
+  - {name: "BRQ Digital", url: "https://www.brq.com"}
+  # Expansao 17/12/2026 noite: consultorias/software houses/agencias/empresas
+  # diretas fora do tracker (Solides/Recruitee/site proprio) + cobertas p/ registro.
+  - {name: "Supranet Telecom", url: "https://supranet.vagas.solides.com.br"}
+  - {name: "WSI Marketing Digital", url: "https://wsidm.vagas.solides.com.br"}
+  - {name: "Agencia WB.P", url: "https://agenciawbp.vagas.solides.com.br"}
+  - {name: "Tour House", url: "https://tourhouse.vagas.solides.com.br"}
+  - {name: "Beauty Labs Skelt", url: "https://skeltbeautybrands.vagas.solides.com.br"}
+  - {name: "ION Sistemas", url: "https://ionsistemas.vagas.solides.com.br"}
+  - {name: "Estech", url: "https://neoestech.vagas.solides.com.br"}
+  - {name: "SBM Technology", url: "https://sbmtechnology.vagas.solides.com.br"}
+  - {name: "Develcode", url: "https://develcode.vagas.solides.com.br"}
+  - {name: "Idez Digital", url: "https://idezdigital.vagas.solides.com.br"}
+  - {name: "NucleoGov", url: "https://nucleogov.vagas.solides.com.br"}
+  - {name: "Contato Seguro", url: "https://contatoseguro.vagas.solides.com.br"}
+  - {name: "Robbu", url: "https://robbu.vagas.solides.com.br"}
+  - {name: "AZ Tecnologia", url: "https://aztecnologia.vagas.solides.com.br"}
+  - {name: "Data Stone", url: "https://datastone.vagas.solides.com.br"}
+  - {name: "Stattus4", url: "https://stattus4.vagas.solides.com.br"}
+  - {name: "HMZ Solutions", url: "https://hmz-solutions.vagas.solides.com.br"}
+  - {name: "ABR Telecom", url: "https://abrtelecom.vagas.solides.com.br"}
+  - {name: "Opens Tecnologia", url: "https://opens.vagas.solides.com.br"}
+  - {name: "Auten Energy", url: "https://autenenergy.vagas.solides.com.br"}
+  - {name: "Leadd", url: "https://leadd.vagas.solides.com.br"}
+  - {name: "Litroz", url: "https://litroz.vagas.solides.com.br"}
+  - {name: "Cyber Solutions", url: "https://cybersolutions.vagas.solides.com.br"}
+  - {name: "WMI Tecnologia", url: "https://wmi.vagas.solides.com.br"}
+  - {name: "Invenzi", url: "https://invenzi.vagas.solides.com.br"}
+  - {name: "Nagro", url: "https://nagro.vagas.solides.com.br"}
+  - {name: "Delfos Energy", url: "https://delfosim.vagas.solides.com.br"}
+  - {name: "Beemon", url: "https://beemon.vagas.solides.com.br"}
+  - {name: "Kognit M2d", url: "https://kognit.vagas.solides.com.br"}
+  - {name: "Shakers Agencia", url: "https://shakersagencia.vagas.solides.com.br"}
+  - {name: "Lastlink", url: "https://lastlink.recruitee.com"}
+  - {name: "CPQD", url: "https://cpqd.recruitee.com"}
+  - {name: "Wizdaa", url: "https://wizdaa.recruitee.com"}
+  - {name: "Curotec", url: "https://curotec.recruitee.com"}
+  - {name: "Tether", url: "https://tether.recruitee.com"}
+  - {name: "Asksuite", url: "https://asksuite.recruitee.com"}
+  - {name: "Ben Fatto", url: "https://benfatto.recruitee.com"}
+  - {name: "Infinity OnDemand", url: "https://www.infinityondemand.com.br"}
+  - {name: "Homine Tecnologia", url: "https://homine.tech"}
+  # Ja cobertas pelo tracker: so registro, sem coleta duplicada
+  - {name: "FCamara", url: "https://fcamara.gupy.io"}
+  - {name: "Compass UOL", url: "https://compass.gupy.io"}
+  - {name: "Stefanini", url: "https://stefanini.gupy.io"}
+  - {name: "Verity", url: "https://verity.gupy.io"}
+  - {name: "Leega", url: "https://leega.gupy.io"}
+  - {name: "Inmetrics", url: "https://inmetrics.gupy.io"}
+  - {name: "Zenvia", url: "https://zenvia.gupy.io"}
+  - {name: "Gaudium", url: "https://gaudium.gupy.io"}
+  - {name: "Radix", url: "https://radix.inhire.app"}
+  - {name: "DB1 Group", url: "https://db1.inhire.app"}
+  - {name: "Cielo", url: "https://cielo.inhire.app"}
+  - {name: "CI&T", url: "https://jobs.lever.co/ciandt"}
+  - {name: "Stone", url: "https://boards.greenhouse.io/stone"}
+  - {name: "BigDataCorp", url: "https://apply.workable.com/bigdatacorp"}
+  - {name: "RecargaPay", url: "https://apply.workable.com/recargapay"}
+  - {name: "Valsoft Fast Medic", url: "https://apply.workable.com/valsoft-corp"}
+  - {name: "Loft Teamtailor", url: "https://loft.teamtailor.com"}
+  - {name: "Arvo", url: "https://arvo.teamtailor.com"}
+  - {name: "Sinch", url: "https://sinchgroup.teamtailor.com"}
+  - {name: "Marvik", url: "https://marvik.na.teamtailor.com"}
+  - {name: "Inovadora Sistemas", url: "https://inovadorasistemas.vagas.solides.com.br"}
+  # Expansao 2 17/12: site proprio + Quickin/Factorial/Breezy/Compleo
+  - {name: "Premiersoft", url: "https://premiersoft.net"}
+  - {name: "Luby", url: "https://luby.com.br"}
+  - {name: "Bullcode", url: "https://bullcode.com.br"}
+  - {name: "Tenshi", url: "https://www.tenshi.com.br"}
+  - {name: "PEDE APPS", url: "https://pedeapps.com"}
+  - {name: "Mirante Tecnologia", url: "https://www.mirante.net.br"}
+  - {name: "Codeminer42", url: "https://www.codeminer42.com"}
+  - {name: "Site Raiz", url: "https://www.siteraiz.net.br"}
+  - {name: "Cadmus", url: "https://jobs.quickin.io/cadmus/jobs"}
+  - {name: "Avvale Brasil", url: "https://jobs.quickin.io/avvale/jobs"}
+  - {name: "Starta", url: "https://jobs.quickin.io/starta/jobs"}
+  - {name: "EPI-USE Brasil", url: "https://jobs.quickin.io/epiuse/jobs"}
+  - {name: "Ibrowse", url: "https://ibrowse.factorialhr.com.br"}
+  - {name: "Five Acts", url: "https://carreirasfiveacts.factorialhr.com.br"}
+  - {name: "ROIT", url: "https://roit-vagas.factorialhr.com.br"}
+  - {name: "CESAR", url: "https://cesar.breezy.hr"}
+  - {name: "Helpware", url: "https://helpware-inc.breezy.hr"}
+  - {name: "In All Media", url: "https://inallmedia-llc.breezy.hr"}
+  - {name: "NTConsult", url: "https://ntconsult.compleo.com.br"}
+  # QuickIn + Abler (veredito GPT P0, 17/12/2026): 10+ empresas cada
+  - {name: "Grupo Criatto", url: "https://jobs.quickin.io/grupocriatto/jobs"}
+  - {name: "Beyond Solucoes", url: "https://jobs.quickin.io/imaginebeyond/jobs"}
+  - {name: "Mollica IT", url: "https://jobs.quickin.io/mollicait/jobs"}
+  - {name: "BRW Group", url: "https://jobs.quickin.io/brwgroup/jobs"}
+  - {name: "Reply Brasil", url: "https://jobs.quickin.io/reply/jobs"}
+  - {name: "Onzze", url: "https://jobs.quickin.io/onzze/jobs"}
+  - {name: "Talent Four", url: "https://jobs.quickin.io/talentfour/jobs"}
+  - {name: "Visionnaire Tecnologia", url: "https://ats.abler.com.br/jobs/visionnaire"}
+  - {name: "Benner Sistemas", url: "https://ats.abler.com.br/jobs/benner"}
+  - {name: "Executiva Outsourcing", url: "https://ats.abler.com.br/jobs/executiva"}
+  - {name: "Webmania", url: "https://ats.abler.com.br/jobs/webmania"}
+  - {name: "Conecta Capital Humano", url: "https://ats.abler.com.br/jobs/conectacapitalhumano"}
+  - {name: "AL Consultoria Tech", url: "https://ats.abler.com.br/jobs/alconsultoriatech"}
+  - {name: "CloudFy Tecnologia", url: "https://ats.abler.com.br/jobs/cloudfytecnologia"}
+  - {name: "Afterverse Games", url: "https://ats.abler.com.br/jobs/afterversegames"}
+  - {name: "8D Hubify", url: "https://ats.abler.com.br/jobs/8dhubify"}
+  - {name: "Baladapp", url: "https://ats.abler.com.br/jobs/baladapp"}
+  - {name: "Behive", url: "https://ats.abler.com.br/jobs/behive"}
+  # Trampos landing dev + Enlizt (17/12/2026)
+  - {name: "Trampos Desenvolvedores", url: "https://vagasdesenvolvedores.trampos.co"}
+  - {name: "CERTI", url: "https://certi.enlizt.me"}
+  - {name: "Tributo Devido", url: "https://tributodevido.enlizt.me"}
+  - {name: "Lince Tech", url: "https://lince.enlizt.me"}
+  - {name: "Mobuss", url: "https://mobuss.enlizt.me"}
+  - {name: "Tegra", url: "https://tegra.enlizt.me"}
+  - {name: "GubolinCo", url: "https://gubolinco.enlizt.me"}
+  # Fontes novas internacionais publicas (17/12/2026): RSS/API sem login
+  - {name: "We Work Remotely Programming", url: "https://weworkremotely.com/categories/remote-programming-jobs.rss"}
+  - {name: "Himalayas React", url: "https://himalayas.app/jobs/api/search?q=react&page=1"}
+  - {name: "Himalayas Full Stack", url: "https://himalayas.app/jobs/api/search?q=full%20stack&page=1"}
+  - {name: "Jobicy Dev", url: "https://jobicy.com/api/v2/remote-jobs?count=50&industry=dev"}
+  # Frente 2 plataformas (17/12/2026)
+  - {name: "Working Nomads Development", url: "https://www.workingnomads.com/api/exposed_jobs/"}
+  # Expansao +40 fontes 17/12/2026: consultorias/software houses/agencias
+  # boards verificados em busca (Solides/QuickIn/Abler/Factorial/Workable/Recruitee/Enlizt/Teamtailor)
+  - {name: "Wicomm", url: "https://wicomm.vagas.solides.com.br"}
+  - {name: "Cedro Sistemas", url: "https://cedrotech.vagas.solides.com.br"}
+  - {name: "Trinto", url: "https://trinto.vagas.solides.com.br"}
+  - {name: "Stark Marketing", url: "https://starkmarketing.vagas.solides.com.br"}
+  - {name: "Cilia Tecnologia", url: "https://ciliatecnologia.vagas.solides.com.br"}
+  - {name: "Junsoft", url: "https://junsoft.vagas.solides.com.br"}
+  - {name: "Cactvs", url: "https://cactvs.vagas.solides.com.br"}
+  - {name: "Irrah Tech", url: "https://irrahtech.vagas.solides.com.br"}
+  - {name: "Veritas Consultoria", url: "https://veritashub.vagas.solides.com.br"}
+  - {name: "Logiks Consultoria", url: "https://logiks.vagas.solides.com.br"}
+  - {name: "Grupo Houer", url: "https://houer.vagas.solides.com.br"}
+  - {name: "Simworx", url: "https://simworx.vagas.solides.com.br"}
+  - {name: "BePass", url: "https://bepass.vagas.solides.com.br"}
+  - {name: "Deroyque IT", url: "https://deroyque.vagas.solides.com.br"}
+  - {name: "Biud Tecnologia", url: "https://biudtech.vagas.solides.com.br"}
+  - {name: "Cheil Brasil", url: "https://cheilbrasil.vagas.solides.com.br"}
+  - {name: "Solides Tecnologia", url: "https://solides.vagas.solides.com.br"}
+  - {name: "Nexus Hunt", url: "https://nexushunt.vagas.solides.com.br"}
+  - {name: "Aevium", url: "https://jobs.quickin.io/aevium/jobs"}
+  - {name: "Beltis Tecnologia", url: "https://jobs.quickin.io/beltis/jobs"}
+  - {name: "Domvs IT", url: "https://jobs.quickin.io/domvsit/jobs"}
+  - {name: "Infox Tecnologia", url: "https://jobs.quickin.io/infox/jobs"}
+  - {name: "Evertec Brasil Sinqia", url: "https://jobs.quickin.io/sinqia/jobs"}
+  - {name: "Sioux", url: "https://jobs.quickin.io/sioux/jobs"}
+  - {name: "INDT", url: "https://jobs.quickin.io/indt/jobs"}
+  - {name: "Seidor Brasil", url: "https://jobs.quickin.io/seidor/jobs"}
+  - {name: "OpenCircle", url: "https://jobs.quickin.io/opencircle/jobs"}
+  - {name: "Wtime", url: "https://jobs.quickin.io/wtime/jobs"}
+  - {name: "Iterative", url: "https://jobs.quickin.io/iterative/jobs"}
+  - {name: "Areco", url: "https://jobs.quickin.io/areco/jobs"}
+  - {name: "People Consulting", url: "https://jobs.quickin.io/peopleconsulting/jobs"}
+  - {name: "Groove Tech", url: "https://jobs.quickin.io/groove/jobs"}
+  - {name: "Igma", url: "https://jobs.quickin.io/igma/jobs"}
+  - {name: "EVT IT", url: "https://jobs.quickin.io/evtit/jobs"}
+  - {name: "Qintess", url: "https://jobs.quickin.io/qintess/jobs"}
+  - {name: "NDD Tech", url: "https://jobs.quickin.io/nddtech/jobs"}
+  - {name: "NFE.io", url: "https://jobs.quickin.io/nfeio/jobs"}
+  - {name: "iblue Consulting", url: "https://jobs.quickin.io/iblueconsulting/jobs"}
+  - {name: "Verity QuickIn", url: "https://jobs.quickin.io/verity/jobs"}
+  - {name: "Vertigo Recrutify", url: "https://jobs.quickin.io/recrutify/jobs"}
+  - {name: "Embarca", url: "https://ats.abler.com.br/jobs/embarca"}
+  - {name: "Datamob", url: "https://ats.abler.com.br/jobs/datamob"}
+  - {name: "SevenSys IT", url: "https://ats.abler.com.br/jobs/sevensysitsolutions"}
+  - {name: "Profectum Tecnologia", url: "https://ats.abler.com.br/jobs/profectumtecnologia"}
+  - {name: "Vinte Consultoria", url: "https://ats.abler.com.br/jobs/vinteconsultoria"}
+  - {name: "Somnins Consulting", url: "https://ats.abler.com.br/jobs/somninsconsulting"}
+  - {name: "Maxicon Folks RH", url: "https://ats.abler.com.br/jobs/folksrh"}
+  - {name: "BRT Consolidadora", url: "https://ats.abler.com.br/jobs/brtconsolidadoraeoperadoradeturismo"}
+  - {name: "Elbrus RH", url: "https://ats.abler.com.br/jobs/elbrusrh"}
+  - {name: "Grupo Jobz", url: "https://ats.abler.com.br/jobs/jobz"}
+  - {name: "Peoplestars", url: "https://ats.abler.com.br/jobs/peoplestars"}
+  - {name: "Caru Moralles", url: "https://ats.abler.com.br/jobs/carumoralles"}
+  - {name: "Licitar Digital", url: "https://licitar-digital.factorialhr.com.br"}
+  - {name: "Spacecom", url: "https://spacecom.factorialhr.com.br"}
+  - {name: "Appyon", url: "https://appyon.factorialhr.com.br"}
+  - {name: "APEPI", url: "https://apepi.factorialhr.com.br"}
+  - {name: "SAEA", url: "https://saea.factorialhr.com.br"}
+  - {name: "Doutor PC", url: "https://doutorpc.factorialhr.com.br"}
+  - {name: "Monkey", url: "https://apply.workable.com/monkey-1"}
+  - {name: "Luizalabs", url: "https://apply.workable.com/luizalabs"}
+  - {name: "Suati", url: "https://apply.workable.com/suati-carreira"}
+  - {name: "GSB Solutions", url: "https://gsbsolutions1.recruitee.com"}
+  - {name: "Kodland", url: "https://kodland.recruitee.com"}
+  - {name: "cbs Consulting", url: "https://cbsconsulting.recruitee.com"}
+  - {name: "Water Services Tech", url: "https://waterservicestech.enlizt.me"}
+  - {name: "Combine Global Recruitment", url: "https://combineglobalrecruitment.na.teamtailor.com"}
+  - {name: "Virtasant", url: "https://virtasant.teamtailor.com"}
+  - {name: "Hyphen", url: "https://hyphen.teamtailor.com"}
+  - {name: "WordPress Jobs", url: "https://jobs.wordpress.net/feed/"}
+  # Mais fontes nacionais 17/12/2026: backlog verificado + discovery novo
+  # (consultorias/software houses/agencias BR; boards HTTP 200 conferidos)
+  - {name: "Rede Vistorias", url: "https://ats.abler.com.br/jobs/redevistorias"}
+  - {name: "Workana Premium", url: "https://apply.workable.com/workana-premium"}
+  - {name: "Grupo A Educacao", url: "https://apply.workable.com/grupoa"}
+  - {name: "BrandLovers", url: "https://brandlovrs.breezy.hr"}
+  - {name: "Klubi", url: "https://klubi.breezy.hr"}
+  - {name: "MySide", url: "https://myside.breezy.hr"}
+  - {name: "Pipo Saude", url: "https://pipo-saude.breezy.hr"}
+  - {name: "Grupo Arcus", url: "https://grupoarcus.factorialhr.com.br"}
+  - {name: "Paradigma BS", url: "https://paradigmabs.enlizt.me"}
+  - {name: "PariPassu", url: "https://paripassu.enlizt.me"}
+  - {name: "SIPAL", url: "https://sipal.enlizt.me"}
+  - {name: "Bluetab Brasil", url: "https://jobs-bluetab.na.teamtailor.com"}
+  - {name: "BonifiQ", url: "https://bonifiq.vagas.solides.com.br"}
+  - {name: "Vermont MakeITSimple", url: "https://vermontxcenter.vagas.solides.com.br"}
+  - {name: "ORAEX Cloud Consulting", url: "https://oraex.vagas.solides.com.br"}
+  - {name: "Talents Club", url: "https://jobs.quickin.io/talentsclub/jobs"}
+  - {name: "Divina Vaga Consultoria", url: "https://jobs.quickin.io/divinavaga/jobs"}
+  - {name: "IPM Sistemas", url: "https://jobs.quickin.io/ipm/jobs"}
+  - {name: "Quille Consultoria", url: "https://jobs.quickin.io/quilleconsultoria/jobs"}
+  - {name: "Officer Soft", url: "https://officersoft.factorialhr.com.br"}
+  - {name: "Rueda e Rueda", url: "https://ruedaerueda.factorialhr.com.br"}
+  - {name: "BE1 Tecnologia", url: "https://be1.enlizt.me"}
+  - {name: "ACATE", url: "https://acate.enlizt.me"}
+  - {name: "Pitang Consultoria", url: "https://pitang.vagas.solides.com.br"}
+  - {name: "SNEF Brasil", url: "https://snefbrasil.vagas.solides.com.br"}
+  - {name: "Nexer Brasil", url: "https://jobs.quickin.io/nexer/jobs"}
+  - {name: "Seekerh", url: "https://jobs.quickin.io/seekerh/jobs"}
+  - {name: "Techsolution", url: "https://ats.abler.com.br/jobs/techsolution-oportunidades"}
+  - {name: "AM Gestao de Talentos", url: "https://ats.abler.com.br/jobs/amgestaodetalentos"}
+  - {name: "Chili Digital", url: "https://chili.factorialhr.com.br"}
+  - {name: "DigitalBuzz DGBZ", url: "https://apply.workable.com/dgbz"}
+  - {name: "Plataformatec", url: "https://apply.workable.com/plataformatec"}
+  - {name: "Geekie", url: "https://apply.workable.com/geekiebr"}
+  - {name: "iClinic", url: "https://apply.workable.com/iclinic"}
+  - {name: "Galoa Chuva Inc", url: "https://apply.workable.com/chuva-inc"}
+  # Drupal nacional 17/12/2026: agencias/empresas que contratam Drupal
+  - {name: "Taller Drupal", url: "https://taller.net.br"}
+  - {name: "Chuva Inc Drupal", url: "https://www.chuva.net.br"}
+  - {name: "Noorden", url: "https://jobs.quickin.io/noorden/jobs"}
+  - {name: "People TI", url: "https://ats.abler.com.br/jobs/peopleti"}
+  - {name: "Domo Banco Mercantil", url: "https://domo.gupy.io"}
+  - {name: "Global Hitss", url: "https://globalhitss.gupy.io"}
+  - {name: "Himalayas Drupal", url: "https://himalayas.app/jobs/api/search?q=drupal&page=1"}
+  # Drupal nacional 17/12/2026: agencias/empresas que contratam Drupal
+  - {name: "Taller Drupal", url: "https://taller.net.br"}
+  - {name: "Chuva Inc Drupal", url: "https://www.chuva.net.br"}
+  - {name: "Noorden", url: "https://jobs.quickin.io/noorden/jobs"}
+  - {name: "People TI", url: "https://ats.abler.com.br/jobs/peopleti"}
+  - {name: "Domo Banco Mercantil", url: "https://domo.gupy.io"}
+  - {name: "Global Hitss", url: "https://globalhitss.gupy.io"}
+  - {name: "Himalayas Drupal", url: "https://himalayas.app/jobs/api/search?q=drupal&page=1"}
+  # Expansao nacional +50 17/12/2026 (so BR)
+  - {name: "E3 Digital", url: "https://e3digital.vagas.solides.com.br"}
+  - {name: "Diwe", url: "https://diwe.vagas.solides.com.br"}
+  - {name: "FBR Digital", url: "https://fbrdigital.vagas.solides.com.br"}
+  - {name: "Solucoes Sophia Primasoft", url: "https://solucoessophia.vagas.solides.com.br"}
+  - {name: "Place TI", url: "https://placeti.vagas.solides.com.br"}
+  - {name: "Saga Cap Holding", url: "https://sagacapholding.vagas.solides.com.br"}
+  - {name: "Aqui Tem Mais Realize", url: "https://aquitemais.vagas.solides.com.br"}
+  - {name: "Leaf Consultoria", url: "https://leafconsultoria.vagas.solides.com.br"}
+  - {name: "Cubo Tecnologia BR", url: "https://cubotecnologiabr.vagas.solides.com.br"}
+  - {name: "Advice Group", url: "https://advicegroup-vagas.vagas.solides.com.br"}
+  - {name: "NKAN Tech", url: "https://nkan.vagas.solides.com.br"}
+  - {name: "Softwell Solutions", url: "https://softwellsolutions.vagas.solides.com.br"}
+  - {name: "Ascen", url: "https://ascen.vagas.solides.com.br"}
+  - {name: "Multiloja Horfran", url: "https://multiloja.vagas.solides.com.br"}
+  - {name: "Grupo Syngular Bry", url: "https://syngular.vagas.solides.com.br"}
+  - {name: "Hub Floripa", url: "https://hubfloripa.vagas.solides.com.br"}
+  - {name: "Avantti Brasil", url: "https://jobs.quickin.io/avanttibr/jobs"}
+  - {name: "Addvisor", url: "https://jobs.quickin.io/addvisor/jobs"}
+  - {name: "QuickIn", url: "https://jobs.quickin.io/quickin/jobs"}
+  - {name: "Infovagas", url: "https://jobs.quickin.io/infovagas/jobs"}
+  - {name: "Nous Latam", url: "https://jobs.quickin.io/nouslatam/jobs"}
+  - {name: "Base2 Tecnologia", url: "https://jobs.quickin.io/base2/jobs"}
+  - {name: "Pessoalize RH", url: "https://jobs.quickin.io/pessoalizerh/jobs"}
+  - {name: "Relou RH", url: "https://jobs.quickin.io/relourh/jobs"}
+  - {name: "IEBT Innovation", url: "https://jobs.quickin.io/iebtinovacao/jobs"}
+  - {name: "WDC Networks", url: "https://wdcnet.factorialhr.com.br"}
+  - {name: "PiniOn", url: "https://pinion.factorialhr.com.br"}
+  - {name: "CETEC Engenharia", url: "https://cetecengenharia.factorialhr.com.br"}
+  - {name: "Ledwave", url: "https://ledwave.factorialhr.com.br"}
+  - {name: "Kokku Games", url: "https://kokkugames.factorialhr.com.br"}
+  - {name: "Zafex", url: "https://zafex.factorialhr.com.br"}
+  - {name: "APTER", url: "https://apter.factorialhr.com.br"}
+  - {name: "PDG-IT", url: "https://pdg-it.factorialhr.com.br"}
+  - {name: "Magis5", url: "https://magis5.factorialhr.com.br"}
+  - {name: "Salu", url: "https://salu.factorialhr.com.br"}
+  - {name: "Foxbit", url: "https://foxbit.breezy.hr"}
+  - {name: "UPNID", url: "https://upnid.breezy.hr"}
+  - {name: "Levee", url: "https://apply.workable.com/levee"}
+  - {name: "Grupo AGTech", url: "https://grupoagtech.enlizt.me"}
+  - {name: "Koopere TI", url: "https://kooperecooperativa.enlizt.me"}
+  - {name: "3NEURON", url: "https://3neuron.enlizt.me"}
+  - {name: "Aquarela IA", url: "https://aquarela.enlizt.me"}
+  - {name: "Consultoria Contato", url: "https://contato.enlizt.me"}
+  - {name: "AVANTI Digital Commerce", url: "https://penseavanti.enlizt.me"}
+  - {name: "DOT Digital Group", url: "https://dotgroup.enlizt.me"}
+  - {name: "NPU Nec Plus Ultra", url: "https://npu.enlizt.me"}
+  - {name: "JB Consultoria RH", url: "https://jaquebrenner.enlizt.me"}
+  - {name: "IEL SC", url: "https://ielsc.enlizt.me"}
+  - {name: "SOMMA Investimentos", url: "https://sommainvestimentos.enlizt.me"}
+  - {name: "Nextar", url: "https://nextar.enlizt.me"}
+  - {name: "Norus", url: "https://norus.enlizt.me"}
+  - {name: "Zenite Informacao", url: "https://ats.abler.com.br/jobs/zeniteinformacao"}
+  - {name: "Work4all", url: "https://ats.abler.com.br/jobs/work4all"}
+  - {name: "Talentcare", url: "https://ats.abler.com.br/jobs/talentcare"}
+  - {name: "Grupo RIC", url: "https://ats.abler.com.br/jobs/gruporic"}

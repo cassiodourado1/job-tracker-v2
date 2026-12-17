@@ -31,6 +31,7 @@ import { TessaSource } from './sources/tessa';
 import { VibeCodersSource } from './sources/vibecoders';
 import { SmartRecruitersSource } from './sources/smartrecruiters';
 import { GetOnBoardSource } from './sources/getonbrd';
+import { CrawlerSource, prismaCrawlerRunner } from './sources/crawler';
 import { RemoteOkSource, RemotiveSource } from './sources/remote-boards';
 import { matchesDrilldown } from '../dashboard';
 import { matches, matchesTerm } from './filters';
@@ -113,6 +114,22 @@ export class DiscoveryService {
       new SmartRecruitersSource(watchlist.smartrecruiters),
       ...(jobradarKey ? [new JobRadarSource(jobradarKey)] : []),
       new GetOnBoardSource(),
+      // O crawler amplia a cobertura (Sólides, Recruitee, site próprio) e
+      // lê a staging no mesmo banco, pelo túnel existente. Depois das fontes
+      // ricas: se a mesma vaga vier de uma já integrada, a versão dela vence
+      // no dedupe por URL — o crawler só ganha onde é exclusivo.
+      new CrawlerSource(
+        prismaCrawlerRunner(
+          prisma,
+          config.get('DISCOVERY_CRAWLER_TIMEOUT_MS', { infer: true }),
+        ),
+        {
+          limit: config.get('DISCOVERY_CRAWLER_LIMIT', { infer: true }),
+          windowDays: config.get('DISCOVERY_CRAWLER_WINDOW_DAYS', {
+            infer: true,
+          }),
+        },
+      ),
       // Por último: a ordem do array é prioridade de deduplicação, e o alerta
       // é o registro mais pobre de qualquer vaga que ele compartilhe — não
       // traz descrição. Se a mesma vaga vier do Greenhouse, a versão rica vence.

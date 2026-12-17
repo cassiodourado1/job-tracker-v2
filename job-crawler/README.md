@@ -1,0 +1,89 @@
+# Job Crawler Service
+
+Serviço coletor que **descobre empresas → monitora vagas → alimenta o
+job-tracker** existente. Não é um segundo tracker: sem score, IA, dashboard
+ou candidatura. Documentação completa: [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
+Para rodar na sua própria máquina/conta:
+[`docs/INSTALACAO.md`](docs/INSTALACAO.md).
+
+**Foco nacional:** consultorias, software houses, agências e empresas
+brasileiras fora do LinkedIn/grandes portais. Fontes internacionais já
+ligadas ficam, mas não contam para meta nem são prioridade de expansão.
+
+## Estado em 17/12/2026
+
+- **269 empresas monitoradas**, staging com **4.462 vagas ativas**
+  (retrato da madrugada de 17/12; conferir com `job-crawler status`).
+- Última leva: **+55 fontes brasileiras** (meta +50), +677 vagas BR,
+  idempotência provada (recoleta forçada, 0 novas).
+- Tracker lê a view `crawler.v1_jobs` via `CrawlerSource` na descoberta
+  (origem `crawler-<source_key>`), com filtro/score/dedupe dele — por isso
+  a tela mostra menos que a staging.
+- Roda na Oracle Always Free (VM de coleta + VM de Postgres central),
+  systemd timer 6h, 1 worker, `MemoryMax=512M`.
+- Vive na pasta `job-crawler/` do repo `job-tracker-v2` (repo único).
+
+## Arquitetura
+
+- **Discovery** (`discovery.py`): sementes em `config/companies.yaml`
+  (293 entradas), detecção de página de carreiras e ATS. Plataforma já
+  lida pelo tracker (Gupy, InHire, Greenhouse, Lever, Ashby, Workday,
+  SmartRecruiters) = só registro (`covered`), sem coleta duplicada.
+- **Adaptadores**: Sólides e Recruitee (`adapters.py`); QuickIn, Abler,
+  Factorial, Breezy (`adapters_br.py`); Workable e sitemap
+  (`adapters_extra.py`); Trampos e Enlizt (`adapters_mais.py`);
+  We Work Remotely, Himalayas, Jobicy (`adapters_novas.py`, internacional);
+  Working Nomads, WordPress Jobs, Kenoby morta/desativada
+  (`adapters_frente2.py`). Teamtailor e site próprio pelo extrator
+  genérico (`extractors.py`: JSON-LD `JobPosting`, feed RSS/Atom, HTML).
+- **Banco**: schema `crawler` no Postgres central, acesso só por túnel SSH.
+  Tabelas `companies`, `sources`, `crawl_jobs` (fila `SKIP LOCKED`),
+  `staging_jobs`, `runs`. Identidade `UNIQUE (source_id, identity_key)`
+  (`id:<externo>` ou `url:<canônica>` com `?id=` preservado); ciclo de
+  vida com `closed_at`/`miss_count` (fecha por encerramento explícito ou
+  3 ausências completas; falha/parcial não fecha; reencontrar reativa).
+- **Contrato**: view `crawler.v1_jobs`; tracker só lê, crawler só escreve
+  no schema dele. Data de publicação é a da fonte (NULL se desconhecida).
+
+## Coleta educada
+
+Rate limit por domínio (2s), robots.txt respeitado, User-Agent
+identificável, 403/429/captcha = fonte suspensa sem contornar, sem
+login/paywall, proteção anti-SSRF, salário só se exibido ao candidato.
+
+## Uso
+
+```bash
+cp .env.example .env   # DATABASE_URL via túnel SSH; nunca commitar
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/job-crawler migrate
+.venv/bin/job-crawler discover --config config/companies.yaml
+.venv/bin/job-crawler run-once        # --force recoletar tudo
+.venv/bin/job-crawler status
+.venv/bin/job-crawler retention --days 90   # dry-run; --apply executa
+.venv/bin/python -m pytest
+```
+
+## Deploy (VM de coleta)
+
+```bash
+rsync -a --exclude .venv --exclude .env ./ <usuario>@<host-da-vm>:~/job-tracker-v2/job-crawler/
+# na VM: venv + pip install -e . ; .env local via túnel p/ VM do banco
+sudo cp systemd/job-crawler*.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now job-crawler.timer
+```
+
+## Segredo e repo
+
+Segredo nunca entra no repo: sem senha, token, chave, IP, `.env` real ou
+dado pessoal — só `.env.example` placeholder e fixtures sintéticas.
+Quem clonar roda na própria máquina/conta, com o próprio `.env` e banco;
+nada aqui aponta para a infraestrutura do autor. `.gitignore` cobre
+`.env`/`.venv`/chaves/backups; revisar o diff antes de cada commit.
+
+## Pendências
+
+- Próxima leva nacional: `docs/backlog-fontes-2026-12-17.md` +
+  diretórios Assespro/ABRADi/Softdex em lote.
+- Backup externo do Postgres + teste de restauração.
+- VM ARM Always Free pendente de capacidade.

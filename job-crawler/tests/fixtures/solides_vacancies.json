@@ -1,0 +1,41 @@
+{
+ "totalPages": 1,
+ "currentPage": 1,
+ "count": 1,
+ "data": [
+  {
+   "id": 1001,
+   "title": "Desenvolvedor Full Stack Pleno",
+   "description": "<p>Vaga sintetica de exemplo.</p>",
+   "companyName": "Empresa Exemplo",
+   "city": {
+    "name": "Sao Paulo"
+   },
+   "state": {
+    "code": "SP"
+   },
+   "jobType": "hibrido",
+   "homeOffice": false,
+   "recruitmentContractType": [
+    {
+     "name": "Freelancer"
+    }
+   ],
+   "seniority": [
+    {
+     "name": "Pleno"
+    }
+   ],
+   "salary": {
+    "showRangeToApplicant": true,
+    "initialRange": 4000,
+    "finalRange": 5500
+   },
+   "createdAt": "2026-12-15T10:00:00Z",
+   "isHiddenJob": false,
+   "isDisabled": false,
+   "slug": "dev-full-stack-pleno",
+   "currentState": "published"
+  }
+ ]
+}
