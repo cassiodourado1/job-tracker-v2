@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from urllib.parse import urljoin, urlparse
 
 from .http_client import PoliteClient
-from .models import JobRecord
+from .models import JobRecord, ResultadoColeta
 
 MAX_SITEMAPS = 5
 MAX_VAGAS_SITEMAP = 500
@@ -162,20 +162,29 @@ def _titulo_do_slug(url: str) -> str | None:
 
 
 def parse_sitemap(xml: str, empresa: str,
-                  source: str = "crawler:sitemap") -> tuple[list[JobRecord], list[str]]:
-    """Retorna (vagas, sub-sitemaps). Titulo derivado do slug (sinal fraco:
-    serve p/ descoberta; descricao/JSON-LD vem da pagina se coletada depois)."""
+                  source: str = "crawler:sitemap"
+                  ) -> tuple[list[JobRecord], list[str], bool]:
+    """Retorna (vagas, sub-sitemaps, completa). Titulo derivado do slug
+    (sinal fraco: serve p/ descoberta; descricao/JSON-LD vem da pagina
+    se coletada depois). completa=False se um cap cortou conteudo:
+    mais de MAX_VAGAS_SITEMAP vagas ou mais de MAX_SITEMAPS sub-sitemaps
+    no arquivo (o arquivo inteiro e varrido p/ saber se houve corte;
+    exatamente no cap, sem nada alem, continua completa)."""
     try:
         raiz = ET.fromstring(xml)
     except ET.ParseError:
-        return [], []
+        return [], [], False  # XML invalido nao prova zero vagas
     vagas, subs, vistos = [], [], set()
+    completa = True
     for no in raiz.iter():
         if _local(no.tag) != "loc" or not (no.text or "").strip():
             continue
         url = no.text.strip()
         if url.lower().endswith((".xml", ".xml.gz")) or "sitemap" in url.lower():
-            subs.append(url)
+            if len(subs) < MAX_SITEMAPS:
+                subs.append(url)
+            else:
+                completa = False  # sub-sitemap alem do cap ficou de fora
             continue
         if not _RE_VAGA_URL.search(urlparse(url).path) or url in vistos:
             continue
@@ -183,16 +192,18 @@ def parse_sitemap(xml: str, empresa: str,
         if not titulo:
             continue
         vistos.add(url)
+        if len(vagas) >= MAX_VAGAS_SITEMAP:
+            completa = False  # vaga alem do cap ficou de fora
+            continue
         vagas.append(JobRecord(source=source, company=empresa,
                                title=titulo, url=url))
-        if len(vagas) >= MAX_VAGAS_SITEMAP:
-            break
-    return vagas, subs[:MAX_SITEMAPS]
+    return vagas, subs, completa
 
 
 def coletar_sitemap(client: PoliteClient, sitemap_url: str,
-                    empresa: str) -> list[JobRecord]:
+                    empresa: str) -> ResultadoColeta:
     fila, vagas, vistos = [sitemap_url], [], set()
+    completa = True
     while fila and len(vistos) <= MAX_SITEMAPS:
         url = fila.pop(0)
         if url in vistos:
@@ -202,12 +213,22 @@ def coletar_sitemap(client: PoliteClient, sitemap_url: str,
         if status != 200:
             if url == sitemap_url:
                 raise RuntimeError(f"HTTP {status} em {url}")
+            completa = False  # sub-sitemap nao lido: pedaco faltando
             continue
-        lote, subs = parse_sitemap(texto, empresa)
+        lote, subs, lote_completa = parse_sitemap(texto, empresa)
+        completa = completa and lote_completa
         vagas.extend(lote)
         fila.extend(s for s in subs if s not in vistos)
+    if any(url not in vistos for url in fila):
+        completa = False  # teto de sitemaps visitados, fila sobrando
     # dedupe por url preservando ordem
-    return list({v.url: v for v in vagas}.values())
+    vagas = list({v.url: v for v in vagas}.values())
+    return ResultadoColeta(
+        vagas, completa=completa,
+        motivo=None if completa else
+        f"coleta parcial: cap de sitemap atingido (max {MAX_SITEMAPS} "
+        f"sub-sitemaps / {MAX_VAGAS_SITEMAP} vagas por sitemap) ou "
+        f"sub-sitemap nao lido; fechamento por ausencia suspenso")
 
 
 # ------------------------------------------------------- JSON-LD reforcado

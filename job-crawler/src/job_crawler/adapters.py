@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from .http_client import PoliteClient
-from .models import JobRecord
+from .models import JobRecord, ResultadoColeta
 
 SOLIDES_API = "https://apigw.solides.com.br/jobs/v3"
 MAX_PAGINAS = 20          # teto de seguranca por coleta
@@ -119,25 +119,26 @@ def parse_solides(payload: dict, slug: str, empresa: str) -> list[JobRecord]:
 
 
 def coletar_solides(client: PoliteClient, board_url: str,
-                    empresa: str) -> list[JobRecord]:
+                    empresa: str) -> ResultadoColeta:
     slug = slug_solides(board_url)
     if not slug:
         raise ValueError(f"board Solides nao reconhecido: {board_url}")
     vagas: list[JobRecord] = []
-    pagina = 1
-    while pagina <= MAX_PAGINAS:
+    for pagina in range(1, MAX_PAGINAS + 1):
         url = f"{SOLIDES_API}/companies/{slug}/vacancies?take={TAKE}&page={pagina}"
         status, _final, texto = client.get(url)
         if status != 200:
             raise RuntimeError(f"HTTP {status} em {url}")
         payload = json.loads(texto)
-        lote = parse_solides(payload, slug, empresa)
-        vagas.extend(lote)
+        vagas.extend(parse_solides(payload, slug, empresa))
         total_paginas = payload.get("totalPages") or 0
         if pagina >= total_paginas or not payload.get("data"):
-            break
-        pagina += 1
-    return vagas
+            return ResultadoColeta(vagas, completa=True)
+    # Teto atingido com totalPages alem dele: parcial, nao fecha por ausencia.
+    return ResultadoColeta(
+        vagas, completa=False,
+        motivo=f"coleta parcial: teto de {MAX_PAGINAS} paginas da Solides "
+               f"atingido sem marcador de fim; fechamento por ausencia suspenso")
 
 
 # -------------------------------------------------------------- Recruitee

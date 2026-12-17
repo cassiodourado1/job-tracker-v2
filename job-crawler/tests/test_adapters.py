@@ -85,9 +85,31 @@ def test_coletar_solides_pagina():
         f"{base}?take=20&page=1": (200, json.dumps(p1)),
         f"{base}?take=20&page=2": (200, json.dumps(p2)),
     })
-    vagas = coletar_solides(cliente, "https://exemplo.vagas.solides.com.br", "Exemplo")
-    assert [v.external_id for v in vagas] == ["1", "2"]
+    resultado = coletar_solides(cliente, "https://exemplo.vagas.solides.com.br", "Exemplo")
+    assert [v.external_id for v in resultado.vagas] == ["1", "2"]
+    assert resultado.completa is True  # totalPages alcancado: paginacao completa
     assert len(cliente.chamadas) == 2
+
+
+def test_coletar_solides_teto_sem_fim_e_parcial():
+    # totalPages=25 > teto de 20: para no teto sem marcador de fim.
+    class Cliente:
+        def __init__(self):
+            self.chamadas = []
+
+        def get(self, url):
+            self.chamadas.append(url)
+            pagina = int(url.rsplit("page=", 1)[-1])
+            payload = {"totalPages": 25, "currentPage": pagina,
+                       "data": [{"id": pagina, "title": f"Vaga {pagina}"}]}
+            return 200, url, json.dumps(payload)
+
+    cliente = Cliente()
+    resultado = coletar_solides(
+        cliente, "https://exemplo.vagas.solides.com.br", "Exemplo")
+    assert len(resultado.vagas) == 20 and len(cliente.chamadas) == 20
+    assert resultado.completa is False
+    assert "parcial" in resultado.motivo
 
 
 def test_coletar_recruitee_board_morto_404():

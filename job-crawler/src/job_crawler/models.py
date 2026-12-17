@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
@@ -28,7 +29,7 @@ class Company(BaseModel):
     careers_url: str | None = None
     platform: str | None = None          # gupy, solides, site-proprio, ...
     covered_by_tracker: bool = False     # ATS ja lido pelo tracker: so cadastrar link
-    status: str = "discovered"           # discovered|monitored|no-careers|blocked
+    status: str = "discovered"           # discovered|monitored|no-careers|blocked|failed
 
 
 class JobRecord(BaseModel):
@@ -102,3 +103,28 @@ class JobRecord(BaseModel):
         if self.external_id:
             return f"{self.source}:{self.external_id}"
         return f"url:{self.normalized_url}"
+
+
+@dataclass(frozen=True)
+class ResultadoColeta:
+    """Resultado de uma coleta: vagas + se a varredura foi completa.
+
+    completa=False quando um teto de paginacao/cap foi atingido sem
+    marcador de fim (ou fallback de pagina unica): a ausencia de uma
+    vaga nessa coleta NAO prova encerramento, entao o fechamento por
+    ausencia fica suspenso (registrar_ausencias complete=False).
+    Adaptadores de pagina unica podem continuar retornando list, que
+    o cli normaliza como coleta completa.
+    """
+    vagas: list[JobRecord]
+    completa: bool = True
+    motivo: str | None = None   # por que parcial (vai p/ runs.error)
+
+    def __iter__(self):
+        return iter(self.vagas)
+
+    def __len__(self) -> int:
+        return len(self.vagas)
+
+    def __bool__(self) -> bool:
+        return bool(self.vagas)

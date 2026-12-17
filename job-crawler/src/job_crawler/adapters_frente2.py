@@ -12,8 +12,10 @@ Verificacao publico/sem login:
 - Convenia: nao e ATS de terceiros; a propria Convenia usa Gupy (coberta).
 - Coodesh: /vagas sem links SSR/JSON-LD (JS, cadastro). Sem coleta publica.
 - Impulso: sem listagem publica (links individuais impulso.link). Sem fonte.
-- Arbeitnow: API publica, mas pagina de 300 com descricoes estoura o teto
-  de 800KB do PoliteClient e e majoritariamente presencial EU. Adiar.
+- Arbeitnow: API publica, mas pagina de 300 com descricoes e grande
+  (conferir contra CRAWLER_MAX_RESPONSE_BYTES, padrao 10 MB; acima dele
+  a fonte falha explicita, sem truncar) e majoritariamente presencial
+  EU. Adiar.
 
 Educado: PoliteClient (robots, delay, para 403/429/captcha). Sem bypass.
 """

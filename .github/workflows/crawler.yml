@@ -1,0 +1,44 @@
+# Testes do job-crawler (Python). Separado do ci.yml para rodar so quando
+# o crawler muda: o resto do monorepo nao importa nada daqui. Os testes
+# nao usam rede nem banco (DNS, socket e Postgres sao falsos), entao o
+# job nao precisa de credencial nenhuma.
+name: Crawler
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "job-crawler/**"
+      - ".github/workflows/crawler.yml"
+  pull_request:
+    paths:
+      - "job-crawler/**"
+      - ".github/workflows/crawler.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crawler-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: job-crawler
+    steps:
+      - uses: actions/checkout@v4
+
+      # 3.12 e a versao do Ubuntu 24.04, o ambiente de referencia da VM.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: job-crawler/pyproject.toml
+
+      - run: pip install -e ".[dev]"
+
+      # Falha de teste falha o job (codigo != 0 do pytest).
+      - run: python -m pytest -q

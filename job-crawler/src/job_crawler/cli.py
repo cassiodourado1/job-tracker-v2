@@ -23,6 +23,7 @@ ADAPTADORES = {**ADAPTADORES, **ADAPTADORES_EXTRA, **ADAPTADORES_BR, **ADAPTADOR
 from .discovery import descobrir
 from .extractors import extrair_html, extrair_jsonld, extrair_rss
 from .http_client import BlockedError, PoliteClient
+from .models import ResultadoColeta
 
 RAIZ = Path(__file__).resolve().parents[2]
 
@@ -76,11 +77,17 @@ def cmd_discover(args) -> int:
     return 0
 
 
-def _coletar_fonte(client: PoliteClient, fonte: dict) -> list:
+def _coletar_fonte(client: PoliteClient, fonte: dict) -> ResultadoColeta:
+    """Normaliza list|ResultadoColeta: list (adaptador de pagina unica
+    ou extrator generico) e coleta completa; adaptador paginado que
+    bateu no teto sem marcador de fim devolve completa=False."""
     nome = fonte.get("company_name") or fonte["url"]
     adaptador = ADAPTADORES.get(fonte["kind"])
     if adaptador:
-        return adaptador(client, fonte["url"], nome)
+        resultado = adaptador(client, fonte["url"], nome)
+        if isinstance(resultado, ResultadoColeta):
+            return resultado
+        return ResultadoColeta(list(resultado), completa=True)
     status, final, texto = client.get(fonte["url"])
     if status != 200:
         raise RuntimeError(f"HTTP {status} em {fonte['url']}")
@@ -90,7 +97,7 @@ def _coletar_fonte(client: PoliteClient, fonte: dict) -> list:
     if not vagas:
         vagas = extrair_html(texto, final, nome,
                              source=f"crawler:{fonte['kind']}")
-    return vagas
+    return ResultadoColeta(vagas, completa=True)
 
 
 def cmd_run_once(args) -> int:
@@ -113,35 +120,45 @@ def cmd_run_once(args) -> int:
                 run_id = db.iniciar_run(conn, fonte["id"])
                 try:
                     ativas_antes = db.contar_ativas(conn, fonte["id"])
-                    vagas = _coletar_fonte(client, fonte)
+                    resultado = _coletar_fonte(client, fonte)
+                    vagas, completa = resultado.vagas, resultado.completa
                     total, novas, reativadas, fechadas_exp = db.gravar_vagas(
                         conn, vagas, source_id=fonte["id"])
-                    # Coleta de pagina unica completa; adaptador paginado
-                    # futuro deve marcar parcial se nao varrer tudo.
+                    # Coleta parcial (teto de paginacao sem marcador de
+                    # fim) ou queda anormal: ausencia nao prova
+                    # encerramento, fechamento por ausencia suspenso.
                     anomalia = db.queda_anormal(ativas_antes, total)
                     fechadas_aus = db.registrar_ausencias(
                         conn, fonte["id"],
                         [v.identity_key for v in vagas],
-                        complete=not anomalia)
+                        complete=completa and not anomalia)
                     with conn.cursor() as cur:
                         cur.execute(
                             """UPDATE crawler.sources
                                SET last_run_at=now(), last_status='ok' WHERE id=%s""",
                             (fonte["id"],))
                     conn.commit()
+                    motivos = []
+                    if not completa:
+                        motivos.append(resultado.motivo or
+                                       "coleta parcial: paginacao nao "
+                                       "concluida; fechamento por "
+                                       "ausencia suspenso")
+                    if anomalia:
+                        motivos.append("queda anormal: fechamento suspenso")
                     db.finalizar_run(
                         conn, run_id, "ok",
-                        "partial" if anomalia else "complete",
-                        pagination_complete=not anomalia,
+                        "complete" if completa and not anomalia else "partial",
+                        pagination_complete=completa,
                         jobs_found=total, jobs_new=novas,
                         jobs_closed=fechadas_exp + fechadas_aus,
                         jobs_reactivated=reativadas, http_status=200,
-                        error="queda anormal: fechamento suspenso"
-                              if anomalia else None)
+                        error="; ".join(motivos) or None)
                     db.concluir_job(conn, job["id"], "done")
                     print(f"ok {fonte['url']} vagas={total} novas={novas} "
                           f"reativadas={reativadas} "
                           f"fechadas={fechadas_exp + fechadas_aus}"
+                          f"{' PARCIAL' if not completa else ''}"
                           f"{' ANOMALIA' if anomalia else ''}")
                 except BlockedError as e:
                     db.finalizar_run(conn, run_id, "blocked", "blocked",

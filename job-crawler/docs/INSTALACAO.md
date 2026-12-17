@@ -167,6 +167,34 @@ journalctl -u job-crawler.service -n 50
   `Restart=always` e chave dedicada, ou a coleta falha isolada
   (sem derrubar nada) até o túnel voltar.
 
+### Saída só para endereço público (opcional, recomendado)
+
+O `http_client` já recusa endereço interno em três pontos: na URL, em
+cada redirect e no momento da conexão (o socket abre no IP que acabou
+de ser validado, o que fecha o DNS rebinding). Como camada extra, o
+drop-in `systemd/job-crawler.service.d/saida-publica.conf` faz o kernel
+recusar, só para o processo do crawler, pacotes para redes privadas,
+CGNAT e link-local (inclui `169.254.169.254`, os metadados da nuvem):
+
+```bash
+sudo mkdir -p /etc/systemd/system/job-crawler.service.d
+sudo cp systemd/job-crawler.service.d/saida-publica.conf \
+  /etc/systemd/system/job-crawler.service.d/
+sudo systemctl daemon-reload
+sudo systemd-run --wait --pipe -p IPAddressDeny=link-local \
+  curl -sS -m 5 http://169.254.169.254/ ; echo "saida: $?"
+sudo systemctl start job-crawler.service && journalctl -u job-crawler.service -n 20
+```
+
+O `systemd-run` só confirma que o kernel aplica a regra (o `curl`
+precisa falhar). Depois, a coleta deve continuar normal. Requisitos:
+cgroup v2 (padrão no Ubuntu 24.04) e DNS pelo `systemd-resolved`
+(`resolvectl status`); se o `/etc/resolv.conf` apontar direto para um
+resolvedor em `169.254.x`, como o da Oracle, o crawler perde DNS com o
+drop-in, então mantenha o stub `127.0.0.53`. Se o banco for acessado
+por IP privado sem túnel, libere só esse IP no `IPAddressAllow=`.
+Loopback continua liberado por causa do túnel e do DNS.
+
 ## 6. Ligar no job-tracker (opcional)
 
 O contrato é a view **`crawler.v1_jobs`**: o tracker lê, o crawler
