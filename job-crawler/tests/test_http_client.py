@@ -20,6 +20,7 @@ import pytest
 from job_crawler.discovery import descobrir
 from job_crawler.extractors import extrair_jsonld
 from job_crawler.http_client import (MAX_RESPONSE_BYTES_PADRAO, BlockedError,
+                                     FalhaTemporaria,
                                      PoliteClient, ResponseTooLargeError)
 
 BASE = "https://empresa-exemplo.example"
@@ -296,8 +297,10 @@ def test_falha_de_dns_e_fail_closed(monkeypatch):
     _instalar_dns(monkeypatch, {"empresa-exemplo.example":
                                 socket.gaierror("nome nao resolve")})
     handler, pedidos = _registrador({})
-    with pytest.raises(BlockedError, match="DNS"):
+    # Fail-closed (nada requisitado), classificado como falha temporaria.
+    with pytest.raises(FalhaTemporaria, match="DNS") as exc:
         _cliente_handler(handler).get(f"{BASE}/carreiras")
+    assert exc.value.motivo == "dns"
     assert pedidos == []
 
 

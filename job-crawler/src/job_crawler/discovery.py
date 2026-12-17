@@ -10,8 +10,8 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from .http_client import (BlockedError, PoliteClient, ResponseTooLargeError,
-                          RobotsIndisponivelError)
+from .http_client import (BlockedError, FalhaTemporaria, PoliteClient,
+                          ResponseTooLargeError)
 from .models import Company
 
 # plataforma -> (padroes, ja suportada pelo tracker)
@@ -83,8 +83,9 @@ def descobrir(client: PoliteClient, nome: str, entrada: str) -> Company:
     except BlockedError:
         empresa.status = "blocked"
         return empresa
-    except (ResponseTooLargeError, RobotsIndisponivelError, httpx.HTTPError):
-        # Pagina acima do limite, robots fora do ar ou timeout: nao
+    except (ResponseTooLargeError, FalhaTemporaria, httpx.HTTPError):
+        # Pagina acima do limite, 429/503, DNS, robots fora do ar ou
+        # timeout: nao
         # derrubar o lote inteiro do discover por uma empresa; ela fica
         # 'failed' e o proximo discover tenta de novo.
         empresa.status = "failed"
@@ -107,7 +108,7 @@ def descobrir(client: PoliteClient, nome: str, entrada: str) -> Company:
         try:
             st, fin, h = client.get(cand)
         except (BlockedError, ResponseTooLargeError,
-                RobotsIndisponivelError, httpx.HTTPError):
+                FalhaTemporaria, httpx.HTTPError):
             continue
         if st != 200 or not h:
             continue

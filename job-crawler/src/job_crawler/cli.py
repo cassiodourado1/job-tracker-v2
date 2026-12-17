@@ -9,6 +9,7 @@ import os
 import sys
 from pathlib import Path
 
+import psycopg
 import yaml
 
 from . import db
@@ -22,7 +23,7 @@ from .adapters_novas import ADAPTADORES_NOVAS
 ADAPTADORES = {**ADAPTADORES, **ADAPTADORES_EXTRA, **ADAPTADORES_BR, **ADAPTADORES_MAIS, **ADAPTADORES_NOVAS, **ADAPTADORES_FRENTE2}
 from .discovery import descobrir
 from .extractors import extrair_html, extrair_jsonld, extrair_rss
-from .http_client import BlockedError, PoliteClient
+from .http_client import BlockedError, FalhaTemporaria, PoliteClient
 from .models import ResultadoColeta
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -101,79 +102,176 @@ def _coletar_fonte(client: PoliteClient, fonte: dict) -> ResultadoColeta:
 
 
 def cmd_run_once(args) -> int:
+    """Processa a fila: cada fonte numa transacao propria.
+
+    Isolamento: a coleta (rede) roda sem transacao aberta; a gravacao de
+    uma fonte (vagas, ausencias, estado da fonte, run e job) e um bloco
+    so, com commit no fim ou rollback inteiro. Falha numa fonte nunca
+    deixa a conexao abortada para as seguintes; so a conexao perdida de
+    vez interrompe a rodada (codigo 1).
+    """
     client = PoliteClient()
     processados = 0
     try:
         with db.conectar() as conn:
+            orfaos = db.recuperar_runs_interrompidos(conn)
+            if orfaos:
+                print(f"runs interrompidos fechados como failed: {orfaos}",
+                      file=sys.stderr)
             db.enfileirar_coletas(conn, force=args.force)
             while processados < args.max_jobs:
                 job = db.pegar_job(conn)
                 if not job:
                     break
                 processados += 1
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """SELECT s.*, c.name AS company_name FROM crawler.sources s
-                           LEFT JOIN crawler.companies c ON c.id = s.company_id
-                           WHERE s.id = %s""", (job["source_id"],))
-                    fonte = cur.fetchone()
-                run_id = db.iniciar_run(conn, fonte["id"])
                 try:
-                    ativas_antes = db.contar_ativas(conn, fonte["id"])
-                    resultado = _coletar_fonte(client, fonte)
-                    vagas, completa = resultado.vagas, resultado.completa
-                    total, novas, reativadas, fechadas_exp = db.gravar_vagas(
-                        conn, vagas, source_id=fonte["id"])
-                    # Coleta parcial (teto de paginacao sem marcador de
-                    # fim) ou queda anormal: ausencia nao prova
-                    # encerramento, fechamento por ausencia suspenso.
-                    anomalia = db.queda_anormal(ativas_antes, total)
-                    fechadas_aus = db.registrar_ausencias(
-                        conn, fonte["id"],
-                        [v.identity_key for v in vagas],
-                        complete=completa and not anomalia)
-                    with conn.cursor() as cur:
-                        cur.execute(
-                            """UPDATE crawler.sources
-                               SET last_run_at=now(), last_status='ok' WHERE id=%s""",
-                            (fonte["id"],))
-                    conn.commit()
-                    motivos = []
-                    if not completa:
-                        motivos.append(resultado.motivo or
-                                       "coleta parcial: paginacao nao "
-                                       "concluida; fechamento por "
-                                       "ausencia suspenso")
-                    if anomalia:
-                        motivos.append("queda anormal: fechamento suspenso")
-                    db.finalizar_run(
-                        conn, run_id, "ok",
-                        "complete" if completa and not anomalia else "partial",
-                        pagination_complete=completa,
-                        jobs_found=total, jobs_new=novas,
-                        jobs_closed=fechadas_exp + fechadas_aus,
-                        jobs_reactivated=reativadas, http_status=200,
-                        error="; ".join(motivos) or None)
-                    db.concluir_job(conn, job["id"], "done")
-                    print(f"ok {fonte['url']} vagas={total} novas={novas} "
-                          f"reativadas={reativadas} "
-                          f"fechadas={fechadas_exp + fechadas_aus}"
-                          f"{' PARCIAL' if not completa else ''}"
-                          f"{' ANOMALIA' if anomalia else ''}")
-                except BlockedError as e:
-                    db.finalizar_run(conn, run_id, "blocked", "blocked",
-                                     error=str(e))
-                    db.concluir_job(conn, job["id"], "blocked", str(e))
-                    print(f"bloqueado {fonte['url']}: {e}", file=sys.stderr)
-                except Exception as e:  # isola falha da fonte
-                    db.finalizar_run(conn, run_id, "failed", "failed",
-                                     error=str(e))
-                    db.concluir_job(conn, job["id"], "failed", str(e))
-                    print(f"falha {fonte['url']}: {e}", file=sys.stderr)
+                    _processar_job(conn, client, job)
+                except psycopg.Error as e:
+                    # Ate o registro da falha deu erro de banco.
+                    if not _conexao_usavel(conn):
+                        return _banco_caiu(conn, processados, e)
+                    print(f"erro de banco ao registrar job {job['id']}: "
+                          f"{e}", file=sys.stderr)
     finally:
         client.close()
     print(f"jobs processados: {processados}")
     return 0
+
+
+def _processar_job(conn, client: PoliteClient, job: dict) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT s.*, c.name AS company_name FROM crawler.sources s
+               LEFT JOIN crawler.companies c ON c.id = s.company_id
+               WHERE s.id = %s""", (job["source_id"],))
+        fonte = cur.fetchone()
+    # Fecha a transacao de leitura: a coleta pode levar minutos e nao
+    # deve segurar transacao aberta (idle in transaction) no servidor.
+    conn.commit()
+    if fonte is None:  # fonte apagada depois de enfileirada
+        db.concluir_job(conn, job["id"], "failed", "fonte removida")
+        return
+    # Commit proprio: se o processo morrer daqui em diante, o run aberto
+    # e fechado como interrompido na proxima rodada.
+    run_id = db.iniciar_run(conn, fonte["id"])
+    try:
+        resultado = _coletar_fonte(client, fonte)
+    except (BlockedError, FalhaTemporaria) as e:
+        _registrar_suspensao(conn, fonte, run_id, job, e)
+        return
+    except Exception as e:  # isola falha da fonte
+        _registrar_falha(conn, fonte, run_id, job, e)
+        return
+    try:
+        _persistir(conn, fonte, run_id, job, resultado)
+    except Exception as e:
+        # Nada desta fonte fica gravado pela metade: rollback de vagas,
+        # ausencias e estado juntos, e a nova tentativa parte do zero
+        # (upsert por identidade = mesmo resultado).
+        conn.rollback()
+        _registrar_falha(conn, fonte, run_id, job, e, fase="gravacao")
+
+
+def _persistir(conn, fonte: dict, run_id: int, job: dict,
+               resultado: ResultadoColeta) -> None:
+    """Grava a coleta de uma fonte numa transacao so (commit no fim)."""
+    vagas, completa = resultado.vagas, resultado.completa
+    ativas_antes = db.contar_ativas(conn, fonte["id"])
+    total, novas, reativadas, fechadas_exp = db.gravar_vagas(
+        conn, vagas, source_id=fonte["id"], commit=False)
+    # Coleta parcial (teto de paginacao sem marcador de fim) ou queda
+    # anormal: ausencia nao prova encerramento, fechamento suspenso.
+    anomalia = db.queda_anormal(ativas_antes, total)
+    sucesso = completa and not anomalia
+    fechadas_aus = db.registrar_ausencias(
+        conn, fonte["id"], [v.identity_key for v in vagas],
+        complete=sucesso, commit=False)
+    motivos = []
+    if not completa:
+        motivos.append(resultado.motivo or "coleta parcial: paginacao nao "
+                       "concluida; fechamento por ausencia suspenso")
+    if anomalia:
+        motivos.append("queda anormal: fechamento suspenso")
+    erro = "; ".join(motivos) or None
+    # Coleta incompleta nao conta como execucao bem-sucedida: run, job e
+    # fonte ficam 'partial', mesmo com as vagas vistas gravadas.
+    status = "ok" if sucesso else "partial"
+    db.fonte_ok(conn, fonte["id"], status)
+    db.finalizar_run(
+        conn, run_id, status, "complete" if sucesso else "partial",
+        pagination_complete=completa, jobs_found=total, jobs_new=novas,
+        jobs_closed=fechadas_exp + fechadas_aus,
+        jobs_reactivated=reativadas, http_status=200, error=erro,
+        commit=False)
+    db.concluir_job(conn, job["id"], "done" if sucesso else "partial", erro,
+                    commit=False)
+    conn.commit()
+    print(f"{status} {fonte['url']} vagas={total} novas={novas} "
+          f"reativadas={reativadas} fechadas={fechadas_exp + fechadas_aus}"
+          f"{' PARCIAL' if not completa else ''}"
+          f"{' ANOMALIA' if anomalia else ''}")
+
+
+def _registrar_suspensao(conn, fonte: dict, run_id: int, job: dict,
+                         e: BlockedError | FalhaTemporaria) -> None:
+    # Bloqueio explicito suspende por dias; falha temporaria reagenda em
+    # horas respeitando Retry-After. Em nenhum caso a rodada insiste.
+    conn.rollback()
+    susp = db.suspender_fonte(conn, fonte["id"], e.motivo, str(e),
+                              getattr(e, "retry_after", None), commit=False)
+    bloqueio = susp["estado"] == "blocked"
+    erro = f"{e.motivo}: {e}"
+    db.finalizar_run(conn, run_id, susp["estado"],
+                     "blocked" if bloqueio else "failed", error=erro,
+                     commit=False)
+    db.concluir_job(conn, job["id"], susp["estado"], erro, commit=False)
+    conn.commit()
+    print(f"{'bloqueado' if bloqueio else 'adiado'} {fonte['url']} "
+          f"[{e.motivo}] ate {susp['ate']} ({susp['consecutivos']}a "
+          f"seguida): {e}", file=sys.stderr)
+
+
+def _registrar_falha(conn, fonte: dict, run_id: int, job: dict,
+                     e: Exception, fase: str = "coleta") -> None:
+    # rollback antes de gravar: um erro de SQL deixa a transacao
+    # abortada, e sem isso o finalizar_run levantava
+    # InFailedSqlTransaction e derrubava a rodada inteira.
+    conn.rollback()
+    erro = f"{fase}: {type(e).__name__}: {e}"
+    db.finalizar_run(conn, run_id, "failed", "failed", error=erro,
+                     commit=False)
+    db.concluir_job(conn, job["id"], "failed", erro, commit=False)
+    conn.commit()
+    print(f"falha {fonte['url']}: {erro}", file=sys.stderr)
+
+
+def _conexao_usavel(conn) -> bool:
+    """Depois de um psycopg.Error: a conexao ainda serve para a proxima
+    fonte? Erro de SQL sim (rollback limpa); conexao perdida nao."""
+    if conn.closed or getattr(conn, "broken", False):
+        return False
+    try:
+        conn.rollback()
+    except psycopg.Error:
+        return False
+    return True
+
+
+def _banco_caiu(conn, processados: int, erro: Exception) -> int:
+    """Conexao perdida (banco fora, tunel caiu). Continuar so geraria um
+    erro por fonte; para com codigo != 0 para o systemd registrar a
+    falha. O job fica 'running' e o pegar_job o devolve a fila em 15
+    min; o run aberto e fechado como interrompido na proxima rodada."""
+    try:
+        # Fecha ja: o __exit__ do `with` tentaria commit numa conexao
+        # quebrada e trocaria esta mensagem por um traceback.
+        conn.close()
+    except Exception:
+        pass
+    print(f"banco indisponivel, rodada interrompida: {erro}",
+          file=sys.stderr)
+    print(f"jobs processados: {processados}")
+    return 1
 
 
 def cmd_status(_args) -> int:
@@ -185,6 +283,8 @@ def cmd_status(_args) -> int:
             ("v1_jobs", "SELECT status, count(*) n FROM crawler.v1_jobs GROUP BY 1"),
             ("runs", "SELECT completeness, count(*) n FROM crawler.runs GROUP BY 1"),
             ("fila", "SELECT status, count(*) n FROM crawler.crawl_jobs GROUP BY 1"),
+            ("suspensas", "SELECT suspension_reason, count(*) n, max(suspended_until) ate "
+                          "FROM crawler.sources WHERE suspended_until > now() GROUP BY 1"),
         ]:
             cur.execute(sql)
             print(rotulo, cur.fetchall())

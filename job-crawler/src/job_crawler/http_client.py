@@ -51,6 +51,8 @@ import os
 import re
 import socket
 import time
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from urllib.parse import ParseResult, urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
@@ -66,6 +68,8 @@ DELAY = float(os.environ.get("CRAWLER_DELAY_SECONDS", "2"))
 MAX_RESPONSE_BYTES_PADRAO = 10_000_000
 MAX_REDIRECTS = 5
 _STATUS_REDIRECT = frozenset({301, 302, 303, 307, 308})
+# Respostas que dizem "agora nao": reagendar, nunca insistir na rodada.
+_STATUS_TEMPORARIO = frozenset({429, 502, 503, 504})
 # Host so com rotulos numericos/hex mas que nao e IP canonico
 # (2130706433, 0x7f.0.0.1, 0177.0.0.1, 127.1): parsers divergem sobre
 # essas formas (inet_aton aceita), entao recusa em vez de confiar que
@@ -74,19 +78,66 @@ _HOST_NUMERICO = re.compile(r"(?i)(0x[0-9a-f]+|[0-9]+)(\.(0x[0-9a-f]+|[0-9]+))*"
 
 
 class BlockedError(Exception):
-    """403/429/captcha/bloqueio explicito: suspender a fonte, sem retry agressivo.
+    """Bloqueio explicito: o site (ou a nossa protecao) disse nao.
 
-    Tambem e o erro de SSRF/redirect recusado e de DNS que nao prova
-    host publico: nesses casos nenhuma requisicao ao alvo foi feita.
+    motivo: http_403, captcha, robots (Disallow) ou ssrf (URL, redirect
+    ou DNS apontando para endereco nao publico). A fonte e suspensa pela
+    politica de `politica.py`; nada aqui tenta contornar.
     """
 
+    def __init__(self, mensagem: str, motivo: str = "ssrf"):
+        super().__init__(mensagem)
+        self.motivo = motivo
 
-class RobotsIndisponivelError(Exception):
+
+class FalhaTemporaria(Exception):
+    """O site nao respondeu agora, mas nao nos recusou.
+
+    motivo: http_429, http_503 (502/503/504), dns, rede ou
+    robots_indisponivel. retry_after em segundos quando o site informou
+    (Retry-After); a politica reagenda a fonte respeitando esse piso.
+    """
+
+    def __init__(self, mensagem: str, motivo: str,
+                 retry_after: float | None = None):
+        super().__init__(mensagem)
+        self.motivo = motivo
+        self.retry_after = retry_after
+
+
+class RobotsIndisponivelError(FalhaTemporaria):
     """robots.txt inacessivel por motivo temporario (429, 5xx, rede).
 
-    Nao e BlockedError: o site nao nos recusou, so nao respondeu; a RFC
-    9309 manda nao coletar enquanto isso, e a fonte tenta de novo depois.
+    O site nao nos recusou, so nao respondeu; a RFC 9309 manda nao
+    coletar enquanto isso, e a fonte tenta de novo depois.
     """
+
+    def __init__(self, mensagem: str, retry_after: float | None = None):
+        super().__init__(mensagem, "robots_indisponivel", retry_after)
+
+
+def retry_after_segundos(valor: str | None,
+                         agora: float | None = None) -> float | None:
+    """Retry-After em segundos (RFC 9110: inteiro ou data HTTP).
+
+    Invalido ou ausente = None (a politica usa o proprio backoff). Data
+    no passado = 0.
+    """
+    if not valor:
+        return None
+    valor = valor.strip()
+    if valor.isdigit():
+        return float(valor)
+    try:
+        quando = parsedate_to_datetime(valor)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if quando is None:
+        return None
+    if quando.tzinfo is None:
+        quando = quando.replace(tzinfo=timezone.utc)
+    base = time.time() if agora is None else agora
+    return max(0.0, quando.timestamp() - base)
 
 
 class ResponseTooLargeError(Exception):
@@ -205,9 +256,11 @@ def _resolver_publico(host: str, porta: int) -> list[tuple]:
         # Fail-closed: sem provar que resolve so para IP publico, nao
         # requisita (nem o robots). Fonte legitima com DNS quebrado
         # falharia na conexao de qualquer forma.
-        raise BlockedError(f"DNS nao resolveu {host}: {e}") from None
+        # Fail-closed continua (nada e requisitado), mas e falha
+        # temporaria: DNS fora do ar nao e o site nos bloqueando.
+        raise FalhaTemporaria(f"DNS nao resolveu {host}: {e}", "dns") from None
     if not infos:
-        raise BlockedError(f"DNS sem enderecos para {host}")
+        raise FalhaTemporaria(f"DNS sem enderecos para {host}", "dns")
     validados = []
     for info in infos:
         endereco = info[4][0]
@@ -290,6 +343,7 @@ class PoliteClient:
         self.max_response_bytes = _limite_resposta(max_response_bytes)
         self._ultima: dict[str, float] = {}
         self._robots: dict[str, RobotFileParser | None] = {}
+        self._retry_after_robots: float | None = None
         self._client = httpx.Client(
             headers={"User-Agent": UA}, timeout=timeout,
             # Manual: cada Location passa por _validar_url_publica e
@@ -359,7 +413,8 @@ class PoliteClient:
             if status == 429 or status >= 500:
                 raise RobotsIndisponivelError(
                     f"robots.txt respondeu HTTP {status} em {base}; "
-                    f"RFC 9309: coleta suspensa ate responder")
+                    f"RFC 9309: coleta suspensa ate responder",
+                    retry_after=self._retry_after_robots)
             # BlockedError (SSRF/redirect p/ nao publico, saltos demais)
             # e ResponseTooLargeError propagam: robots cortado ou
             # redirecionado p/ dentro poderia esconder um Disallow;
@@ -382,7 +437,7 @@ class PoliteClient:
         for salto in range(MAX_REDIRECTS + 1):
             p = _validar_url_publica(atual)
             if not robots and not self._robots_ok(atual):
-                raise BlockedError(f"robots.txt proibe: {atual}")
+                raise BlockedError(f"robots.txt proibe: {atual}", "robots")
             self._esperar(p.hostname or "")
             proxima: str | None = None
             try:
@@ -401,9 +456,18 @@ class PoliteClient:
                             raise BlockedError(
                                 f"Location malformada recusada: {location!r}"
                             ) from None
-                    elif r.status_code in (403, 429) and not robots:
-                        raise BlockedError(f"HTTP {r.status_code} em {atual} (Retry-After={r.headers.get('Retry-After')})")
+                    elif r.status_code == 403 and not robots:
+                        raise BlockedError(f"HTTP 403 em {atual}", "http_403")
+                    elif r.status_code in _STATUS_TEMPORARIO and not robots:
+                        bruto = r.headers.get("Retry-After")
+                        raise FalhaTemporaria(
+                            f"HTTP {r.status_code} em {atual} "
+                            f"(Retry-After={bruto})",
+                            "http_429" if r.status_code == 429 else "http_503",
+                            retry_after_segundos(bruto))
                     elif robots and r.status_code != 200:
+                        self._retry_after_robots = retry_after_segundos(
+                            r.headers.get("Retry-After"))
                         return r.status_code, str(r.url), ""
                     else:
                         texto = self._ler_corpo(r, atual)
@@ -422,6 +486,17 @@ class PoliteClient:
                 raise BlockedError(
                     f"Location malformada recusada em {atual}: {e}"
                 ) from None
+            except httpx.TransportError as e:
+                if robots:
+                    raise  # _robots_ok traduz em RobotsIndisponivelError
+                # Timeout/conexao recusada na pagina: o site pode estar
+                # fora; tenta de novo com backoff, sem suspender.
+                if not isinstance(e, (httpx.TimeoutException,
+                                      httpx.NetworkError)):
+                    raise
+                raise FalhaTemporaria(
+                    f"rede: {type(e).__name__} em {atual}: {e}", "rede"
+                ) from None
             atual = proxima  # type: ignore[assignment]
         raise AssertionError("inalcancavel: loop de redirect sem retorno")
 
@@ -435,7 +510,7 @@ class PoliteClient:
         status, final, texto = self._get_validado(url)
         baixo = texto.lower()
         if "captcha" in baixo and ("verifique" in baixo or "verify" in baixo):
-            raise BlockedError(f"captcha detectado em {url}")
+            raise BlockedError(f"captcha detectado em {url}", "captcha")
         return status, final, texto
 
     def close(self) -> None:

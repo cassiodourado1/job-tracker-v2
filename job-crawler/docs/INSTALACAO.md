@@ -247,7 +247,11 @@ suba `--max-jobs` com cuidado e observe memória/tempo da rodada
 | `connection refused` na porta do túnel | túnel SSH caído — suba o túnel e confira a porta local |
 | Migration sem grants para o tracker | role `job_tracker` não existia; crie e rode `migrate` de novo |
 | `discover` cadastra mas não coleta | empresa em plataforma já lida pelo tracker = só registro, por desenho |
-| Fonte `blocked` / 403 / 429 | bloqueio do site: fonte suspensa, sem contornar; reavalie depois |
+| Fonte `blocked` (403, captcha, robots) | bloqueio explícito: fonte fora da fila por 7 dias, dobrando a cada repetição até 30 (robots e SSRF: 30 dias). Sem contornar. Motivo em `crawler.sources.suspension_reason`; `status` lista as suspensas |
+| Fonte `deferred` (429, 502/503/504, DNS, rede) | falha temporária: volta em 30 min a 1 h, com backoff até 1 dia, nunca antes do `Retry-After` |
+| `banco indisponivel, rodada interrompida` (saída 1) | conexão caiu no meio do `run-once` (túnel ou VM do banco). Nada fica gravado pela metade; na rodada seguinte o run aberto vira `failed` (interrompido) e o job volta à fila após 15 min, até `max_attempts` |
+| Run `partial` | coleta incompleta (teto de paginação ou queda anormal): vagas vistas gravadas, fechamento por ausência suspenso, e a rodada não conta como sucesso |
+| Reativar uma fonte antes do prazo | `UPDATE crawler.sources SET suspended_until = NULL WHERE id = ...` (só depois de entender o motivo) |
 | Coleta retorna 0 vagas numa fonte | board vazio, JS sem API pública ou parser quebrado — veja `runs`/`last_status` |
 | Segunda coleta com `novas > 0` sempre | identidade instável da fonte (URL muda); investigue `identity_key` |
 | Timer não dispara | `systemctl list-timers`, unit copiada sem `daemon-reload`, caminho/usuário errados na unit |

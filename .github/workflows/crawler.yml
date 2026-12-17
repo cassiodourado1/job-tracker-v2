@@ -1,7 +1,7 @@
 # Testes do job-crawler (Python). Separado do ci.yml para rodar so quando
 # o crawler muda: o resto do monorepo nao importa nada daqui. Os testes
-# nao usam rede nem banco (DNS, socket e Postgres sao falsos), entao o
-# job nao precisa de credencial nenhuma.
+# nao usam rede (DNS e socket sao falsos); os de banco rodam contra o
+# Postgres efemero do service abaixo, sem credencial real nenhuma.
 name: Crawler
 
 on:
@@ -25,6 +25,23 @@ concurrency:
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    # Mesma versao da VM do banco (PostgreSQL 16).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: teste
+          POSTGRES_PASSWORD: teste
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U teste"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CRAWLER_TEST_DATABASE_URL: postgresql://teste:teste@127.0.0.1:5432/postgres
     defaults:
       run:
         working-directory: job-crawler
@@ -40,5 +57,6 @@ jobs:
 
       - run: pip install -e ".[dev]"
 
-      # Falha de teste falha o job (codigo != 0 do pytest).
-      - run: python -m pytest -q
+      # Falha de teste falha o job (codigo != 0 do pytest). -rs lista os
+      # pulados: teste de banco pulado na CI seria um buraco silencioso.
+      - run: python -m pytest -q -rs

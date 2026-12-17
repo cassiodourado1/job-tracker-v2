@@ -48,7 +48,8 @@ ligadas ficam, mas não contam para meta nem são prioridade de expansão.
 ## Coleta educada
 
 Rate limit por domínio (2s), robots.txt respeitado, User-Agent
-identificável, 403/429/captcha = fonte suspensa sem contornar, sem
+identificável, 403/captcha/robots = fonte suspensa por dias (429/503 =
+reagendada respeitando `Retry-After`; ver `politica.py`), sem contornar, sem
 login/paywall, proteção anti-SSRF, salário só se exibido ao candidato.
 Corpo HTTP nunca é truncado: leitura em streaming até
 `CRAWLER_MAX_RESPONSE_BYTES` (padrão 10 MB); acima disso a fonte falha
@@ -58,6 +59,11 @@ não liberam, a fonte falha temporariamente e tenta de novo depois.
 O socket só abre no IP validado na hora da conexão (sem DNS rebinding);
 o drop-in `systemd/job-crawler.service.d/saida-publica.conf` repete a
 regra no kernel.
+
+Cada fonte grava numa transação só (vagas, ausências, estado da fonte,
+run e job): erro de banco desfaz tudo daquela fonte e a rodada segue
+para a próxima; conexão perdida encerra com código 1 e a rodada seguinte
+fecha o que ficou aberto.
 
 ## Uso
 
