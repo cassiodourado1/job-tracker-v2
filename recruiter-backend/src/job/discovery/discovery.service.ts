@@ -86,6 +86,12 @@ export class DiscoveryService {
     const watchlist = watchlistFrom(config);
     const rebaseToken = config.get('REBASE_JOBS_TOKEN', { infer: true });
     const jobradarKey = config.get('JOBRADAR_API_KEY', { infer: true });
+    // Opt-in: o tracker precisa funcionar em quem não tem o job-crawler nem o
+    // schema `crawler` no banco. Ligada sem a view, a fonte só falharia toda
+    // rodada e poluiria `failedSources`.
+    const crawlerEnabled = config.get('DISCOVERY_CRAWLER_ENABLED', {
+      infer: true,
+    });
 
     this.sources = [
       new GupySource(),
@@ -118,18 +124,22 @@ export class DiscoveryService {
       // lê a staging no mesmo banco, pelo túnel existente. Depois das fontes
       // ricas: se a mesma vaga vier de uma já integrada, a versão dela vence
       // no dedupe por URL — o crawler só ganha onde é exclusivo.
-      new CrawlerSource(
-        prismaCrawlerRunner(
-          prisma,
-          config.get('DISCOVERY_CRAWLER_TIMEOUT_MS', { infer: true }),
-        ),
-        {
-          limit: config.get('DISCOVERY_CRAWLER_LIMIT', { infer: true }),
-          windowDays: config.get('DISCOVERY_CRAWLER_WINDOW_DAYS', {
-            infer: true,
-          }),
-        },
-      ),
+      ...(crawlerEnabled
+        ? [
+            new CrawlerSource(
+              prismaCrawlerRunner(
+                prisma,
+                config.get('DISCOVERY_CRAWLER_TIMEOUT_MS', { infer: true }),
+              ),
+              {
+                limit: config.get('DISCOVERY_CRAWLER_LIMIT', { infer: true }),
+                windowDays: config.get('DISCOVERY_CRAWLER_WINDOW_DAYS', {
+                  infer: true,
+                }),
+              },
+            ),
+          ]
+        : []),
       // Por último: a ordem do array é prioridade de deduplicação, e o alerta
       // é o registro mais pobre de qualquer vaga que ele compartilhe — não
       // traz descrição. Se a mesma vaga vier do Greenhouse, a versão rica vence.

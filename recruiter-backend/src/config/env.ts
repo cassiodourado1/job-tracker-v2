@@ -126,14 +126,6 @@ export const envSchema = z.object({
     z.string().min(1).default('job-tracker'),
   ),
   /**
-   * Sincronizar ao subir o processo — a única sincronização que acontece sem
-   * clique. Ligada por padrão; desligue com `false` se usar
-   * `nest start --watch`, que reinicia a cada arquivo salvo e abriria uma
-   * conexão IMAP por gravação.
-   *
-   * NÃO usar `z.coerce.boolean()`: ele converte a string "false" em `true`.
-   */
-  /**
    * Boards de empresas que a descoberta lê, separados por vírgula. Ver
    * `job/discovery/watchlist.ts`.
    */
@@ -146,7 +138,15 @@ export const envSchema = z.object({
    * túnel). Limite e janela são teto de leitura, não filtro de perfil: o
    * corte acontece antes dos filtros da descoberta, então subir o limite é
    * a resposta quando o log avisar que ele foi atingido.
+   *
+   * Desligada por padrão: só quem roda o job-crawler tem o schema `crawler`.
+   * Só a string "true" liga (ver o aviso sobre `z.coerce.boolean()` em
+   * `IMAP_SYNC_ON_BOOT`).
    */
+  DISCOVERY_CRAWLER_ENABLED: z.preprocess(
+    (value) => (typeof value === 'string' ? value.trim() === 'true' : value),
+    z.boolean().default(false),
+  ),
   DISCOVERY_CRAWLER_LIMIT: z.coerce
     .number()
     .int()
@@ -167,6 +167,14 @@ export const envSchema = z.object({
     .default(4000),
   /** Ver `senderList`. Vazio: a tela Hoje não mostra a busca de resgate. */
   RECRUITING_RESCUE_SENDERS: senderList,
+  /**
+   * Sincronizar ao subir o processo — a única sincronização que acontece sem
+   * clique. Ligada por padrão; desligue com `false` se usar
+   * `nest start --watch`, que reinicia a cada arquivo salvo e abriria uma
+   * conexão IMAP por gravação.
+   *
+   * NÃO usar `z.coerce.boolean()`: ele converte a string "false" em `true`.
+   */
   IMAP_SYNC_ON_BOOT: z.preprocess(
     (value) => (typeof value === 'string' ? value.trim() === 'true' : value),
     z.boolean().default(true),
