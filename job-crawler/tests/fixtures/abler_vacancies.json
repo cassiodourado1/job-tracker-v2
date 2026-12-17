@@ -1,0 +1,52 @@
+{
+ "data": [
+  {
+   "id": "3001",
+   "type": "public_vacancy",
+   "attributes": {
+    "title": "Pessoa Desenvolvedora React Pleno",
+    "slug": "dev-react-pleno-3001",
+    "published_at": "2026-12-10T10:00:00-03:00",
+    "description": "<p>Descricao sintetica.</p>",
+    "mandatory_requirements": "<p>Requisitos sinteticos.</p>",
+    "company_name": "Empresa Exemplo",
+    "city": "Salvador",
+    "state": "BA",
+    "country": "Brasil",
+    "contracting_regime": "PJ",
+    "working_journey": "Remoto",
+    "available_for_homeoffice": true,
+    "salary": "A combinar",
+    "salary_value": 9999,
+    "initial_salary_range": null,
+    "final_salary_range": null,
+    "seniority_level_formatted": "Pleno",
+    "full_url": "https://empresa-exemplo.abler.com.br/vagas/dev-react-pleno-3001"
+   }
+  },
+  {
+   "id": "3002",
+   "type": "public_vacancy",
+   "attributes": {
+    "title": "Pessoa Desenvolvedora PHP Senior",
+    "slug": "dev-php-senior-3002",
+    "published_at": "2026-12-11T10:00:00-03:00",
+    "description": "<p>Descricao sintetica.</p>",
+    "mandatory_requirements": "",
+    "company_name": "Empresa Exemplo",
+    "city": "Remoto",
+    "state": "",
+    "country": "Brasil",
+    "contracting_regime": "PJ",
+    "working_journey": "Remoto",
+    "available_for_homeoffice": true,
+    "salary": "A combinar",
+    "salary_value": 8888,
+    "initial_salary_range": null,
+    "final_salary_range": null,
+    "seniority_level_formatted": "Senior",
+    "full_url": "https://empresa-exemplo.abler.com.br/vagas/dev-php-senior-3002"
+   }
+  }
+ ]
+}
