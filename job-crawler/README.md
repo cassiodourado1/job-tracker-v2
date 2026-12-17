@@ -12,10 +12,17 @@ ligadas ficam, mas não contam para meta nem são prioridade de expansão.
 
 ## Estado em 17/12/2026
 
-- **269 empresas monitoradas**, staging com **4.462 vagas ativas**
-  (retrato da madrugada de 17/12; conferir com `job-crawler status`).
-- Última leva: **+55 fontes brasileiras** (meta +50), +677 vagas BR,
+- Baseline da noite de 17/12 (pós-PR #71): 293 empresas, 268 monitoradas,
+  264 fontes enabled, 8 sites próprios, 5.037 vagas ativas na staging
+  (conferir com `job-crawler status`).
+- Leva anterior: **+55 fontes brasileiras** (meta +50), +677 vagas BR,
   idempotência provada (recoleta forçada, 0 novas).
+- Leva de sites próprios (17/12): adaptador de site próprio novo e
+  **43 fontes nacionais validadas com coleta real** (41 sementes novas +
+  Homine e Mirante, que já eram sementes e passaram a coletar), total
+  validado de **51 sites próprios** coletando. Detalhe e evidência:
+  [`docs/sites-proprios-2026-12-17.md`](docs/sites-proprios-2026-12-17.md).
+  Entram em produção após merge + deploy + `discover`.
 - Tracker lê a view `crawler.v1_jobs` via `CrawlerSource` na descoberta
   (origem `crawler-<source_key>`), com filtro/score/dedupe dele — por isso
   a tela mostra menos que a staging.
@@ -26,7 +33,7 @@ ligadas ficam, mas não contam para meta nem são prioridade de expansão.
 ## Arquitetura
 
 - **Discovery** (`discovery.py`): sementes em `config/companies.yaml`
-  (293 entradas), detecção de página de carreiras e ATS. Plataforma já
+  (346 entradas), detecção de página de carreiras e ATS. Plataforma já
   lida pelo tracker (Gupy, InHire, Greenhouse, Lever, Ashby, Workday,
   SmartRecruiters) = só registro (`covered`), sem coleta duplicada.
 - **Adaptadores**: Sólides e Recruitee (`adapters.py`); QuickIn, Abler,
@@ -34,8 +41,11 @@ ligadas ficam, mas não contam para meta nem são prioridade de expansão.
   (`adapters_extra.py`); Trampos e Enlizt (`adapters_mais.py`);
   We Work Remotely, Himalayas, Jobicy (`adapters_novas.py`, internacional);
   Working Nomads, WordPress Jobs, Kenoby morta/desativada
-  (`adapters_frente2.py`). Teamtailor e site próprio pelo extrator
-  genérico (`extractors.py`: JSON-LD `JobPosting`, feed RSS/Atom, HTML).
+  (`adapters_frente2.py`). Site próprio (`adapters_site.py`): JSON-LD
+  `JobPosting`, links de vaga com paginação, listagem de títulos em
+  página única, WordPress REST e sitemap filtrado — sempre no mesmo
+  domínio registrável, com extrator que rejeita CTA/seção e exige título
+  de cargo (`extractors.py`).
 - **Banco**: schema `crawler` no Postgres central, acesso só por túnel SSH.
   Tabelas `companies`, `sources`, `crawl_jobs` (fila `SKIP LOCKED`),
   `staging_jobs`, `runs`. Identidade `UNIQUE (source_id, identity_key)`
@@ -97,6 +107,8 @@ nada aqui aponta para a infraestrutura do autor. `.gitignore` cobre
 
 ## Pendências
 
+- Pós-merge da leva de sites próprios: deploy + `discover` + conferir a
+  primeira coleta das 43 fontes (`docs/sites-proprios-2026-12-17.md`).
 - Próxima leva nacional: `docs/backlog-fontes-2026-12-17.md` +
   diretórios Assespro/ABRADi/Softdex em lote.
 - Backup externo do Postgres + teste de restauração.
