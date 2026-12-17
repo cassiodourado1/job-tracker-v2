@@ -7,6 +7,7 @@ import os
 import psycopg
 from psycopg.rows import dict_row
 
+from . import politica
 from .models import Company, JobRecord
 
 
@@ -49,15 +50,24 @@ def upsert_company(conn: psycopg.Connection, e: Company) -> int:
 
 
 def enfileirar_coletas(conn: psycopg.Connection, force: bool = False) -> int:
-    """Cria job pra cada fonte vencida sem job pendente/rodando."""
+    """Cria job pra cada fonte vencida sem job pendente/rodando.
+
+    Fonte suspensa (suspended_until no futuro) fica fora mesmo com
+    force: --force e para recoletar o que esta em dia, nao para insistir
+    em quem nos bloqueou ou pediu para esperar. Quando o prazo passa, a
+    fonte volta logo (sem esperar o intervalo normal): e a nova
+    tentativa prevista pela politica.
+    """
     vencida = "true" if force else (
         "s.last_run_at IS NULL OR s.last_run_at < "
-        "now() - make_interval(mins => s.interval_minutes)")
+        "now() - make_interval(mins => s.interval_minutes)"
+        " OR s.suspended_until IS NOT NULL")
     with conn.cursor() as cur:
         cur.execute(
             f"""INSERT INTO crawler.crawl_jobs (source_id, kind)
                SELECT s.id, 'collect' FROM crawler.sources s
                WHERE s.enabled AND ({vencida})
+                 AND (s.suspended_until IS NULL OR s.suspended_until <= now())
                  AND NOT EXISTS (SELECT 1 FROM crawler.crawl_jobs j
                                  WHERE j.source_id = s.id
                                    AND j.status IN ('pending','running'))
@@ -83,6 +93,49 @@ def pegar_job(conn: psycopg.Connection) -> dict | None:
         job = cur.fetchone()
     conn.commit()
     return job
+
+
+def suspender_fonte(conn: psycopg.Connection, source_id: int, motivo: str,
+                    detalhe: str, retry_after: float | None = None) -> dict:
+    """Grava a suspensao/reagendamento da fonte pela politica e commita.
+
+    Le e incrementa consecutive_failures na mesma transacao (FOR UPDATE)
+    para dois workers nao calcularem o mesmo prazo. last_run_at anda
+    junto: a rodada aconteceu, so nao coletou.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT consecutive_failures FROM crawler.sources "
+            "WHERE id=%s FOR UPDATE", (source_id,))
+        linha = cur.fetchone()
+        consecutivos = (linha["consecutive_failures"] if linha else 0) + 1
+        segundos = politica.prazo(motivo, consecutivos,
+                                  retry_after).total_seconds()
+        estado = "blocked" if politica.explicito(motivo) else "deferred"
+        cur.execute(
+            """UPDATE crawler.sources SET last_run_at=now(), last_status=%s,
+                 suspended_until=now() + make_interval(secs => %s),
+                 suspension_reason=%s, suspension_detail=%s,
+                 consecutive_failures=%s
+               WHERE id=%s RETURNING suspended_until""",
+            (estado, segundos, motivo, detalhe[:500], consecutivos,
+             source_id))
+        ate = cur.fetchone()
+    conn.commit()
+    return {"estado": estado, "consecutivos": consecutivos,
+            "segundos": segundos,
+            "ate": ate["suspended_until"] if ate else None}
+
+
+def fonte_ok(conn: psycopg.Connection, source_id: int) -> None:
+    """Coleta concluida: limpa suspensao e contagem. Sem commit: entra na
+    mesma transacao das vagas gravadas."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """UPDATE crawler.sources SET last_run_at=now(), last_status='ok',
+                 suspended_until=NULL, suspension_reason=NULL,
+                 suspension_detail=NULL, consecutive_failures=0
+               WHERE id=%s""", (source_id,))
 
 
 def concluir_job(conn: psycopg.Connection, job_id: int, status: str,

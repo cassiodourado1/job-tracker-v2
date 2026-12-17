@@ -22,7 +22,7 @@ from .adapters_novas import ADAPTADORES_NOVAS
 ADAPTADORES = {**ADAPTADORES, **ADAPTADORES_EXTRA, **ADAPTADORES_BR, **ADAPTADORES_MAIS, **ADAPTADORES_NOVAS, **ADAPTADORES_FRENTE2}
 from .discovery import descobrir
 from .extractors import extrair_html, extrair_jsonld, extrair_rss
-from .http_client import BlockedError, PoliteClient
+from .http_client import BlockedError, FalhaTemporaria, PoliteClient
 from .models import ResultadoColeta
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -132,11 +132,7 @@ def cmd_run_once(args) -> int:
                         conn, fonte["id"],
                         [v.identity_key for v in vagas],
                         complete=completa and not anomalia)
-                    with conn.cursor() as cur:
-                        cur.execute(
-                            """UPDATE crawler.sources
-                               SET last_run_at=now(), last_status='ok' WHERE id=%s""",
-                            (fonte["id"],))
+                    db.fonte_ok(conn, fonte["id"])
                     conn.commit()
                     motivos = []
                     if not completa:
@@ -160,11 +156,23 @@ def cmd_run_once(args) -> int:
                           f"fechadas={fechadas_exp + fechadas_aus}"
                           f"{' PARCIAL' if not completa else ''}"
                           f"{' ANOMALIA' if anomalia else ''}")
-                except BlockedError as e:
-                    db.finalizar_run(conn, run_id, "blocked", "blocked",
-                                     error=str(e))
-                    db.concluir_job(conn, job["id"], "blocked", str(e))
-                    print(f"bloqueado {fonte['url']}: {e}", file=sys.stderr)
+                except (BlockedError, FalhaTemporaria) as e:
+                    # Bloqueio explicito suspende por dias; falha
+                    # temporaria reagenda em horas respeitando
+                    # Retry-After. Em nenhum caso a rodada insiste.
+                    susp = db.suspender_fonte(
+                        conn, fonte["id"], e.motivo, str(e),
+                        getattr(e, "retry_after", None))
+                    bloqueio = susp["estado"] == "blocked"
+                    erro = f"{e.motivo}: {e}"
+                    db.finalizar_run(
+                        conn, run_id, susp["estado"],
+                        "blocked" if bloqueio else "failed", error=erro)
+                    db.concluir_job(conn, job["id"], susp["estado"], erro)
+                    print(f"{'bloqueado' if bloqueio else 'adiado'} "
+                          f"{fonte['url']} [{e.motivo}] ate {susp['ate']} "
+                          f"({susp['consecutivos']}a seguida): {e}",
+                          file=sys.stderr)
                 except Exception as e:  # isola falha da fonte
                     db.finalizar_run(conn, run_id, "failed", "failed",
                                      error=str(e))
@@ -185,6 +193,8 @@ def cmd_status(_args) -> int:
             ("v1_jobs", "SELECT status, count(*) n FROM crawler.v1_jobs GROUP BY 1"),
             ("runs", "SELECT completeness, count(*) n FROM crawler.runs GROUP BY 1"),
             ("fila", "SELECT status, count(*) n FROM crawler.crawl_jobs GROUP BY 1"),
+            ("suspensas", "SELECT suspension_reason, count(*) n, max(suspended_until) ate "
+                          "FROM crawler.sources WHERE suspended_until > now() GROUP BY 1"),
         ]:
             cur.execute(sql)
             print(rotulo, cur.fetchall())
