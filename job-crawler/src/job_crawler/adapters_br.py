@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 from urllib.parse import urljoin, urlparse
 
 from .http_client import PoliteClient
-from .models import JobRecord
+from .models import JobRecord, ResultadoColeta
 
 MAX_PAGINAS = 20
 _RE_TAGS = re.compile(r"<[^>]+>")
@@ -179,7 +179,7 @@ def _quickin_account_id(html: str) -> str | None:
 
 
 def coletar_quickin(client: PoliteClient, board_url: str,
-                    empresa: str) -> list[JobRecord]:
+                    empresa: str) -> ResultadoColeta:
     """Board SSR traz account_id; vagas vem da API publica paginada
     api.quickin.io/public/{account_id}/jobs?page=N (12/pagina)."""
     slug = slug_quickin(board_url)
@@ -187,12 +187,16 @@ def coletar_quickin(client: PoliteClient, board_url: str,
         raise ValueError(f"board QuickIn nao reconhecido: {board_url}")
     status, _final, texto = client.get(f"https://jobs.quickin.io/{slug}/jobs")
     if status == 404:
-        return []
+        return ResultadoColeta([], completa=True)  # board morto: sem vagas
     if status != 200:
         raise RuntimeError(f"HTTP {status} em jobs.quickin.io/{slug}/jobs")
     account_id = _quickin_account_id(texto)
     if not account_id:
-        return parse_quickin(texto, slug, empresa)  # fallback SSR pagina 1
+        # Fallback SSR so enxerga a pagina 1: parcial, nao fecha por ausencia.
+        return ResultadoColeta(
+            parse_quickin(texto, slug, empresa), completa=False,
+            motivo="coleta parcial: QuickIn sem account_id, fallback SSR "
+                   "da pagina 1; fechamento por ausencia suspenso")
     vagas, vistos = [], set()
     for pagina in range(1, MAX_PAGINAS + 1):
         url = f"https://api.quickin.io/public/{account_id}/jobs?page={pagina}"
@@ -203,12 +207,15 @@ def coletar_quickin(client: PoliteClient, board_url: str,
         lote = [v for v in parse_quickin_api(payload, slug, empresa)
                 if v.external_id not in vistos]
         if not lote:
-            break
+            return ResultadoColeta(vagas, completa=True)
         vistos.update(v.external_id for v in lote)
         vagas.extend(lote)
         if pagina >= (payload.get("pages") or pagina):
-            break
-    return vagas
+            return ResultadoColeta(vagas, completa=True)
+    return ResultadoColeta(
+        vagas, completa=False,
+        motivo=f"coleta parcial: teto de {MAX_PAGINAS} paginas da QuickIn "
+               f"atingido sem marcador de fim; fechamento por ausencia suspenso")
 
 
 # -------------------------------------------------------------------- Abler
@@ -280,26 +287,34 @@ def parse_abler(payload: dict, slug: str, empresa: str) -> list[JobRecord]:
 
 
 def coletar_abler(client: PoliteClient, board_url: str,
-                  empresa: str) -> list[JobRecord]:
+                  empresa: str) -> ResultadoColeta:
     slug = slug_abler(board_url)
     if not slug:
         raise ValueError(f"board Abler nao reconhecido: {board_url}")
     vagas: list[JobRecord] = []
-    pagina = 1
-    while pagina <= MAX_PAGINAS:
+    for pagina in range(1, MAX_PAGINAS + 1):
         url = f"{ABLER_API}/careers_pages/{slug}/vacancies?page={pagina}"
         status, _final, texto = client.get(url)
         if status == 404:
-            return vagas  # board inexistente/desativado
+            if pagina == 1:
+                # Board inexistente/desativado: sem vagas, coleta completa.
+                return ResultadoColeta([], completa=True)
+            # 404 no meio da paginacao, sem marcador de fim: parcial.
+            return ResultadoColeta(
+                vagas, completa=False,
+                motivo="coleta parcial: Abler respondeu 404 no meio da "
+                       "paginacao; fechamento por ausencia suspenso")
         if status != 200:
             raise RuntimeError(f"HTTP {status} em {url}")
         payload = json.loads(texto)
         vagas.extend(parse_abler(payload, slug, empresa))
         meta = payload.get("meta") or {}
         if not meta.get("next") or pagina >= (meta.get("last") or pagina):
-            break
-        pagina += 1
-    return vagas
+            return ResultadoColeta(vagas, completa=True)
+    return ResultadoColeta(
+        vagas, completa=False,
+        motivo=f"coleta parcial: teto de {MAX_PAGINAS} paginas da Abler "
+               f"atingido sem marcador de fim; fechamento por ausencia suspenso")
 
 
 # ---------------------------------------------------------------- Factorial

@@ -55,6 +55,59 @@ class _ClienteFalso:
 
 def test_coletar_himalayas_para_sem_pagina_cheia():
     cliente = _ClienteFalso()
-    vagas = coletar_himalayas(
+    resultado = coletar_himalayas(
         cliente, "https://himalayas.app/jobs/api/search?q=react&page=1")
-    assert len(vagas) == 1 and len(cliente.urls) == 1
+    assert len(resultado.vagas) == 1 and len(cliente.urls) == 1
+    assert resultado.completa is True  # pagina nao cheia = marcador de fim
+
+
+class _ClienteHimalayas:
+    """Fonte mockada com `total` vagas, 20 por pagina."""
+
+    def __init__(self, total):
+        self.total, self.urls = total, []
+
+    def get(self, url):
+        self.urls.append(url)
+        pagina = int(url.rsplit("page=", 1)[-1])
+        ini = (pagina - 1) * 20
+        jobs = [{"title": f"Dev {i}", "companyName": "Exemplo",
+                 "guid": f"https://himalayas.app/companies/exemplo/jobs/dev-{i}"}
+                for i in range(ini, min(ini + 20, self.total))]
+        return 200, url, json.dumps({"jobs": jobs})
+
+
+def test_himalayas_61_vagas_cap_60_parcial_e_nao_fecha_nada():
+    # 61 vagas na fonte, teto de 3 paginas x 20 = 60: a 61a fica fora
+    # sem marcador de fim -> completa=False e ausencia nao fecha nada.
+    from job_crawler import db as dbmod
+
+    cliente = _ClienteHimalayas(total=61)
+    resultado = coletar_himalayas(
+        cliente, "https://himalayas.app/jobs/api/search?q=react&page=1")
+    assert len(resultado.vagas) == 60 and len(cliente.urls) == 3
+    assert resultado.completa is False
+    assert "parcial" in resultado.motivo
+
+    class ConnFake:
+        def __init__(self):
+            self.sqls = []
+
+        def cursor(self):
+            raise AssertionError("coleta parcial nao pode tocar o banco")
+
+        def commit(self):
+            raise AssertionError("coleta parcial nao pode commitar")
+
+    presentes = [v.identity_key for v in resultado.vagas]
+    assert dbmod.registrar_ausencias(
+        ConnFake(), 1, presentes, complete=resultado.completa) == 0
+
+
+def test_himalayas_paginacao_completa_normal():
+    # 21 vagas: pagina 1 cheia + pagina 2 com 1 (fim) -> completa.
+    cliente = _ClienteHimalayas(total=21)
+    resultado = coletar_himalayas(
+        cliente, "https://himalayas.app/jobs/api/search?q=react&page=1")
+    assert len(resultado.vagas) == 21 and len(cliente.urls) == 2
+    assert resultado.completa is True and resultado.motivo is None

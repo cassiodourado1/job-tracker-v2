@@ -27,7 +27,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from .http_client import PoliteClient
-from .models import JobRecord
+from .models import JobRecord, ResultadoColeta
 
 _RE_TAGS = re.compile(r"<[^>]+>")
 _RE_ESPACOS = re.compile(r"\s+")
@@ -134,24 +134,34 @@ def parse_himalayas(dados: dict, empresa: str = "Himalayas") -> list[JobRecord]:
     return vagas
 
 
+MAX_PAGINAS_HIMALAYAS = 3   # teto micro: 3x20 vagas por rodada
+TAMANHO_PAGINA_HIMALAYAS = 20
+
+
 def coletar_himalayas(client, board_url, empresa="Himalayas"):
     _host(board_url, ("himalayas.app",), "Himalayas")
     vagas, vistos = [], set()
-    for pagina in (1, 2, 3):  # teto micro: 3x20 vagas por rodada
+    for pagina in range(1, MAX_PAGINAS_HIMALAYAS + 1):
         partes = urlparse(board_url)
         query = parse_qs(partes.query)
         query["page"] = [str(pagina)]
         url = urlunparse(partes._replace(query=urlencode(query, doseq=True)))
         texto = _get(client, url)
         if not texto:
-            break
+            return ResultadoColeta(vagas, completa=True)  # 404: sem mais paginas
         lote = parse_himalayas(json.loads(texto), empresa)
         novas = [v for v in lote if v.identity_key not in vistos]
         vistos.update(v.identity_key for v in novas)
         vagas.extend(novas)
-        if len(lote) < 20:
-            break
-    return vagas
+        if len(lote) < TAMANHO_PAGINA_HIMALAYAS:
+            return ResultadoColeta(vagas, completa=True)  # pagina nao cheia = fim
+    # 3 paginas cheias (60 vagas) sem marcador de fim: pode haver a 61a.
+    return ResultadoColeta(
+        vagas, completa=False,
+        motivo=f"coleta parcial: teto de {MAX_PAGINAS_HIMALAYAS} paginas "
+               f"({MAX_PAGINAS_HIMALAYAS * TAMANHO_PAGINA_HIMALAYAS} vagas) "
+               f"do Himalayas atingido sem marcador de fim; "
+               f"fechamento por ausencia suspenso")
 
 
 # --- Jobicy (API JSON) ---

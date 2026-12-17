@@ -85,9 +85,45 @@ def test_coletar_abler_pagina_e_quickin_para_sem_nova():
     base = "https://hulk-smash.abler.com.br/api/company/v1/careers_pages/ex/vacancies"
     cli = _ClienteFalso({f"{base}?page=1": (200, json.dumps(p1)),
                          f"{base}?page=2": (200, json.dumps(p2))})
-    assert [v.external_id for v in coletar_abler(
-        cli, "https://ats.abler.com.br/jobs/ex", "Ex")] == ["1", "2"]
+    resultado = coletar_abler(cli, "https://ats.abler.com.br/jobs/ex", "Ex")
+    assert [v.external_id for v in resultado.vagas] == ["1", "2"]
+    assert resultado.completa is True  # meta.next=None: fim alcancado
     board = (FIX / "quickin_board.html").read_text()
     cli = _ClienteFalso({"https://jobs.quickin.io/exemplo/jobs": (200, board)})
-    assert len(coletar_quickin(cli, "https://jobs.quickin.io/exemplo/jobs",
-                               "Exemplo")) == 1  # sem account_id: fallback SSR
+    resultado = coletar_quickin(cli, "https://jobs.quickin.io/exemplo/jobs",
+                                "Exemplo")
+    # sem account_id: fallback SSR pagina 1 = parcial, nao fecha por ausencia
+    assert len(resultado.vagas) == 1 and resultado.completa is False
+    assert "SSR" in resultado.motivo
+
+
+def test_coletar_abler_e_quickin_teto_sem_fim_e_parcial():
+    class ClienteAbler:
+        def get(self, url):
+            pagina = int(url.rsplit("page=", 1)[-1])
+            payload = {"data": [{"id": str(pagina),
+                                 "attributes": {"title": f"Vaga {pagina}"}}],
+                       "meta": {"next": pagina + 1, "last": 25}}
+            return 200, url, json.dumps(payload)
+
+    resultado = coletar_abler(ClienteAbler(),
+                              "https://ats.abler.com.br/jobs/ex", "Ex")
+    assert len(resultado.vagas) == 20 and resultado.completa is False
+
+    board = ('<script id="__NUXT_DATA__" type="application/json">'
+             + json.dumps([{"account_id": 1}, "acc-exemplo"]) + "</script>")
+
+    class ClienteQuickIn:
+        def get(self, url):
+            if "jobs.quickin.io" in url:
+                return 200, url, board
+            pagina = int(url.rsplit("page=", 1)[-1])
+            payload = {"pages": 25,
+                       "docs": [{"_id": f"id{pagina}", "title": "Vaga",
+                                 "publicate": "published"}]}
+            return 200, url, json.dumps(payload)
+
+    resultado = coletar_quickin(ClienteQuickIn(),
+                                "https://jobs.quickin.io/exemplo/jobs", "Ex")
+    assert len(resultado.vagas) == 20 and resultado.completa is False
+    assert "parcial" in resultado.motivo
