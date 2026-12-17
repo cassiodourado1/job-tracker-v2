@@ -33,6 +33,71 @@ const HOST_ALIASES: Record<string, string> = {
 /** Sufixos que apontam para o formulário, não para a vaga. */
 const APPLY_SUFFIXES = ['/apply', '/application'];
 
+/**
+ * Parâmetros que IDENTIFICAM a vaga em site próprio de empresa pequena:
+ * `/vagas/detalhe?id=123`, `?vaga=45`. Apagar todos colapsava vagas
+ * diferentes numa identidade só — descarte escondia todas e `Job.url`
+ * colidia. É o caso do job-crawler, cujo alvo é justamente esse site.
+ *
+ * A lista é de identidade, não de rastreio: `utm_*`, `gh_src`,
+ * `jobBoardSource` e companhia continuam caindo. Host de plataforma
+ * conhecida fica fora (`TRACKING_ONLY_HOSTS`): lá a query é canal de
+ * origem, e a identidade já está no caminho.
+ */
+const IDENTITY_PARAMS = new Set([
+  'id',
+  'vaga',
+  'vaga_id',
+  'vagaid',
+  'job_id',
+  'jobid',
+  'codigo',
+  'cod',
+]);
+
+/** Parâmetros preservados só num host específico, quando ele aparecer. */
+const PRESERVED_PARAMS_BY_HOST: Record<string, readonly string[]> = {
+  // 'vagas.empresa-exemplo.example': ['requisicao'],
+};
+
+/** Plataformas em que a query é rastreio e a identidade está no caminho. */
+const TRACKING_ONLY_SUFFIXES = [
+  '.gupy.io',
+  '.inhire.app',
+  '.greenhouse.io',
+  '.lever.co',
+  '.ashbyhq.com',
+  '.smartrecruiters.com',
+  '.workday.com',
+  '.myworkdayjobs.com',
+];
+
+function preservedParams(url: URL): [string, string][] {
+  const host = url.hostname.toLowerCase();
+
+  if (TRACKING_ONLY_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
+    return [];
+  }
+
+  const allowed = new Set([
+    ...IDENTITY_PARAMS,
+    ...(PRESERVED_PARAMS_BY_HOST[host] ?? []),
+  ]);
+  const kept = new Map<string, string>();
+
+  for (const [name, value] of url.searchParams) {
+    const key = name.toLowerCase();
+
+    // Primeiro valor vence e a ordem final é alfabética: a mesma vaga com
+    // os parâmetros embaralhados continua sendo a mesma URL.
+    if (allowed.has(key) && value && !kept.has(key)) {
+      kept.set(key, value);
+    }
+  }
+
+  return [...kept.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
+}
+
 export function canonicalJobUrl(rawUrl: string): string | null {
   let url: URL;
 
@@ -46,9 +111,11 @@ export function canonicalJobUrl(rawUrl: string): string | null {
     return null;
   }
 
-  // A query aqui é sempre rastreamento (`gh_src`, `jobBoardSource`); nenhuma
-  // fonte identifica a vaga por parâmetro. Se alguma passar a identificar,
-  // isto vira uma lista de parâmetros preservados.
+  // Quase toda query é rastreamento (`gh_src`, `jobBoardSource`), mas site
+  // próprio identifica a vaga por parâmetro (`?id=`). Preserva só os de
+  // identidade, por host — ver `preservedParams`.
+  const identity = preservedParams(url);
+
   url.search = '';
   url.hash = '';
   url.protocol = 'https:';
@@ -87,6 +154,10 @@ export function canonicalJobUrl(rawUrl: string): string | null {
     gupyJobPath(url.hostname, path) ??
     inhireJobPath(url.hostname, path) ??
     path;
+
+  for (const [name, value] of identity) {
+    url.searchParams.set(name, value);
+  }
 
   return url.toString();
 }
