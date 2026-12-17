@@ -309,3 +309,19 @@ companies:
   - {name: "Work4all", url: "https://ats.abler.com.br/jobs/work4all"}
   - {name: "Talentcare", url: "https://ats.abler.com.br/jobs/talentcare"}
   - {name: "Grupo RIC", url: "https://ats.abler.com.br/jobs/gruporic"}
+  # Leva 3 (17/12/2026 tarde): candidatos do backlog sondados com o proprio
+  # PoliteClient; so entram boards com vagas. Fora: Workable canaldapeca,
+  # blackbird, mbochip, pag, loggi, casamineira e Solides smarts (0 vagas,
+  # slug provavelmente errado); QuickIn nava (HTTP 403, nao insistir).
+  - {name: "Topcon", url: "https://topcon.vagas.solides.com.br"}
+  - {name: "Ahlex", url: "https://ahlex.vagas.solides.com.br"}
+  - {name: "Daltez", url: "https://daltez.vagas.solides.com.br"}
+  - {name: "Cicllos", url: "https://cicllos.vagas.solides.com.br"}
+  - {name: "Vono", url: "https://vono.vagas.solides.com.br"}
+  - {name: "Greenplat", url: "https://greenplat.vagas.solides.com.br"}
+  - {name: "Aggrandize", url: "https://aggrandize.vagas.solides.com.br"}
+  - {name: "Humtech", url: "https://jobs.quickin.io/humtech/jobs"}
+  - {name: "Selbetti", url: "https://jobs.quickin.io/selbetti/jobs"}
+  - {name: "Topmind", url: "https://jobs.quickin.io/topmind/jobs"}
+  - {name: "Datatem", url: "https://jobs.quickin.io/datatem/jobs"}
+  - {name: "Weon", url: "https://jobs.quickin.io/weon/jobs"}

@@ -23,3 +23,9 @@ nao rodada) + boards Sólides/QuickIn/Abler de consultorias regionais.
 - Empresas monitoradas 214 → 269; staging ativo 3.785 → 4.462 (+677 vagas BR novas).
 - Idempotência: recoleta forçada 60 fontes, novas=0, staging inalterado.
 - Candidatos nacionais restantes p/ próxima leva: Workable Canal da Peça/Blackbird/MBOCHIP/pag!/Loggi/Casa Mineira; Sólides topcon/ahlex/daltez/cicllos/vono/greenplat/aggrandize/smarts; QuickIn humtech/selbetti/topmind/nava/datatem/weon; Abler RH regionais. Diretórios: Assespro-BA/RJ, ABRADi-SP, Softdex (nomes p/ cruzar com ATS).
+
+## Leva 3 — 17/12/2026 tarde (candidatos do backlog)
+- Sondados 20 boards com o próprio `PoliteClient` (robots, 2 s por domínio). Entraram 12 com vagas: Sólides topcon, ahlex, daltez, cicllos, vono, greenplat, aggrandize; QuickIn humtech, selbetti, topmind, datatem, weon.
+- Coleta real num Postgres local (código das PRs #67 a #69): 212 vagas, 67 de tecnologia (9 front/full-stack); recoleta forçada com `novas=0` em todas as fontes.
+- Fora: Workable canaldapeca, blackbird, mbochip, pag, loggi, casamineira e Sólides smarts (0 vagas; slug provavelmente errado, confirmar o board pelo site da empresa); QuickIn nava (HTTP 403, não insistir).
+- Observação: na produção, QuickIn também respondeu 403 para qintess, base2, nouslatam e noorden. Pode ser board desativado e não bloqueio; com a PR #68 essas fontes ficam suspensas em vez de voltar todo dia.
