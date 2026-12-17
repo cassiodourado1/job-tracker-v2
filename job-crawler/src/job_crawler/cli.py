@@ -19,6 +19,7 @@ from .adapters_extra import ADAPTADORES_EXTRA, extrair_feed, extrair_jsonld_v2
 from .adapters_mais import ADAPTADORES_MAIS
 from .adapters_frente2 import ADAPTADORES_FRENTE2
 from .adapters_novas import ADAPTADORES_NOVAS
+from .adapters_site import coletar_site_proprio
 
 ADAPTADORES = {**ADAPTADORES, **ADAPTADORES_EXTRA, **ADAPTADORES_BR, **ADAPTADORES_MAIS, **ADAPTADORES_NOVAS, **ADAPTADORES_FRENTE2}
 from .discovery import descobrir
@@ -42,7 +43,15 @@ def _carregar_env() -> None:
 
 def _seeds(caminho: str) -> list[dict]:
     dados = yaml.safe_load(Path(caminho).read_text(encoding="utf-8")) or {}
-    return dados.get("companies", [])
+    vistos, seeds = set(), []
+    for seed in dados.get("companies", []):
+        chave = (str(seed.get("name", "")).strip().lower(),
+                 str(seed.get("url", "")).strip().lower().rstrip("/"))
+        if chave in vistos:
+            continue
+        vistos.add(chave)
+        seeds.append(seed)
+    return seeds
 
 
 def cmd_migrate(_args) -> int:
@@ -65,7 +74,7 @@ def cmd_retention(args) -> int:
 
 def cmd_discover(args) -> int:
     client = PoliteClient()
-    limite = int(os.environ.get("CRAWLER_MAX_COMPANIES_PER_RUN", "300"))
+    limite = int(os.environ.get("CRAWLER_MAX_COMPANIES_PER_RUN", "2000"))
     try:
         with db.conectar() as conn:
             for seed in _seeds(args.config)[:limite]:
@@ -83,6 +92,8 @@ def _coletar_fonte(client: PoliteClient, fonte: dict) -> ResultadoColeta:
     ou extrator generico) e coleta completa; adaptador paginado que
     bateu no teto sem marcador de fim devolve completa=False."""
     nome = fonte.get("company_name") or fonte["url"]
+    if fonte["kind"] in ("site-proprio", "json-ld", "html"):
+        return coletar_site_proprio(client, fonte["url"], nome)
     adaptador = ADAPTADORES.get(fonte["kind"])
     if adaptador:
         resultado = adaptador(client, fonte["url"], nome)
