@@ -309,3 +309,9 @@ companies:
   - {name: "Work4all", url: "https://ats.abler.com.br/jobs/work4all"}
   - {name: "Talentcare", url: "https://ats.abler.com.br/jobs/talentcare"}
   - {name: "Grupo RIC", url: "https://ats.abler.com.br/jobs/gruporic"}
+  - {name: "Humtech", url: "https://jobs.quickin.io/humtech/jobs"}
+  - {name: "Selbetti", url: "https://jobs.quickin.io/selbetti/jobs"}
+  - {name: "TOPMIND", url: "https://jobs.quickin.io/topmind/jobs"}
+  - {name: "Datatem", url: "https://jobs.quickin.io/datatem/jobs"}
+  - {name: "Cicllos Tecnologia", url: "https://cicllos.vagas.solides.com.br"}
+  - {name: "GreenPlat", url: "https://greenplat.vagas.solides.com.br"}
