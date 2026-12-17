@@ -50,6 +50,9 @@ ligadas ficam, mas não contam para meta nem são prioridade de expansão.
 Rate limit por domínio (2s), robots.txt respeitado, User-Agent
 identificável, 403/429/captcha = fonte suspensa sem contornar, sem
 login/paywall, proteção anti-SSRF, salário só se exibido ao candidato.
+Corpo HTTP nunca é truncado: leitura em streaming até
+`CRAWLER_MAX_RESPONSE_BYTES` (padrão 10 MB); acima disso a fonte falha
+com erro explícito (`ResponseTooLargeError`), sem coleta parcial.
 
 ## Uso
 
