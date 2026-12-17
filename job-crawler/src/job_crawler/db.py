@@ -78,11 +78,21 @@ def enfileirar_coletas(conn: psycopg.Connection, force: bool = False) -> int:
 
 
 def pegar_job(conn: psycopg.Connection) -> dict | None:
-    """Reserva um job com SKIP LOCKED; recupera running sem heartbeat > 15min."""
+    """Reserva um job com SKIP LOCKED; recupera running sem heartbeat > 15min.
+
+    Job interrompido (processo morto, OOM, VM reiniciada) volta para a
+    fila, mas so ate max_attempts: uma fonte que derruba o processo toda
+    vez nao pode virar um loop infinito de tentativas.
+    """
     with conn.cursor() as cur:
         cur.execute(
-            """UPDATE crawler.crawl_jobs SET status='pending'
-               WHERE status='running' AND heartbeat_at < now() - interval '15 minutes'""")
+            """UPDATE crawler.crawl_jobs SET
+                 status = CASE WHEN attempts >= max_attempts
+                               THEN 'failed' ELSE 'pending' END,
+                 last_error = COALESCE(last_error,
+                   'interrompido: processo parou sem concluir o job')
+               WHERE status='running'
+                 AND heartbeat_at < now() - interval '15 minutes'""")
         cur.execute(
             """UPDATE crawler.crawl_jobs SET status='running',
                  heartbeat_at=now(), attempts=attempts+1
@@ -96,7 +106,8 @@ def pegar_job(conn: psycopg.Connection) -> dict | None:
 
 
 def suspender_fonte(conn: psycopg.Connection, source_id: int, motivo: str,
-                    detalhe: str, retry_after: float | None = None) -> dict:
+                    detalhe: str, retry_after: float | None = None, *,
+                    commit: bool = True) -> dict:
     """Grava a suspensao/reagendamento da fonte pela politica e commita.
 
     Le e incrementa consecutive_failures na mesma transacao (FOR UPDATE)
@@ -121,25 +132,32 @@ def suspender_fonte(conn: psycopg.Connection, source_id: int, motivo: str,
             (estado, segundos, motivo, detalhe[:500], consecutivos,
              source_id))
         ate = cur.fetchone()
-    conn.commit()
+    if commit:
+        conn.commit()
     return {"estado": estado, "consecutivos": consecutivos,
             "segundos": segundos,
             "ate": ate["suspended_until"] if ate else None}
 
 
-def fonte_ok(conn: psycopg.Connection, source_id: int) -> None:
-    """Coleta concluida: limpa suspensao e contagem. Sem commit: entra na
-    mesma transacao das vagas gravadas."""
+def fonte_ok(conn: psycopg.Connection, source_id: int,
+             status: str = "ok") -> None:
+    """Site respondeu e a coleta foi gravada: limpa suspensao e contagem.
+
+    status 'partial' quando a coleta nao foi completa: o site nao nos
+    bloqueou, mas a rodada nao conta como sucesso. Sem commit: entra na
+    mesma transacao das vagas gravadas.
+    """
     with conn.cursor() as cur:
         cur.execute(
-            """UPDATE crawler.sources SET last_run_at=now(), last_status='ok',
+            """UPDATE crawler.sources SET last_run_at=now(), last_status=%s,
                  suspended_until=NULL, suspension_reason=NULL,
                  suspension_detail=NULL, consecutive_failures=0
-               WHERE id=%s""", (source_id,))
+               WHERE id=%s""", (status, source_id))
 
 
 def concluir_job(conn: psycopg.Connection, job_id: int, status: str,
-                 erro: str | None = None) -> None:
+                 erro: str | None = None, *,
+                 commit: bool = True) -> None:
     with conn.cursor() as cur:
         if status == "failed":
             # backoff exponencial simples, respeitando max_attempts
@@ -153,11 +171,13 @@ def concluir_job(conn: psycopg.Connection, job_id: int, status: str,
             cur.execute(
                 "UPDATE crawler.crawl_jobs SET status=%s, last_error=%s WHERE id=%s",
                 (status, erro, job_id))
-    conn.commit()
+    if commit:
+        conn.commit()
 
 
 def gravar_vagas(conn: psycopg.Connection, vagas: list[JobRecord],
-                 source_id: int | None = None) -> tuple[int, int, int, int]:
+                 source_id: int | None = None, *,
+                 commit: bool = True) -> tuple[int, int, int, int]:
     """Upsert idempotente em staging por (source_id, identity_key).
 
     Retorna (total, novas, reativadas, fechadas_explicitas).
@@ -241,7 +261,8 @@ def gravar_vagas(conn: psycopg.Connection, vagas: list[JobRecord],
                 reativadas += 1
             if v.explicit_closed:
                 fechadas += 1
-    conn.commit()
+    if commit:
+        conn.commit()
     return len(vagas), novas, reativadas, fechadas
 
 
@@ -262,7 +283,8 @@ def queda_anormal(ativas_antes: int, encontradas: int) -> bool:
 
 def registrar_ausencias(conn: psycopg.Connection, source_id: int,
                         identity_keys_presentes: list[str],
-                        complete: bool, limite: int = 3) -> int:
+                        complete: bool, limite: int = 3, *,
+                        commit: bool = True) -> int:
     """Fecha apos `limite` ausencias em coletas COMPLETAS da mesma fonte.
 
     Coleta parcial/falha/bloqueio nao conta ausencia. Retorna fechadas agora.
@@ -283,8 +305,29 @@ def registrar_ausencias(conn: psycopg.Connection, source_id: int,
                WHERE source_id = %s AND state = 'active' AND miss_count >= %s
                RETURNING identity_key""", (source_id, limite))
         fechadas = len(cur.fetchall())
-    conn.commit()
+    if commit:
+        conn.commit()
     return fechadas
+
+
+def recuperar_runs_interrompidos(conn: psycopg.Connection) -> int:
+    """Fecha runs abertos ha mais de 15 min (processo morreu no meio).
+
+    Sem isso ficam para sempre sem finished_at/status e somem das
+    contagens; marcados como failed, a falha aparece no status.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """UPDATE crawler.runs SET finished_at=now(), status='failed',
+                 completeness='failed',
+                 error=COALESCE(error, 'interrompido: processo parou antes '
+                                       'de concluir o run')
+               WHERE finished_at IS NULL
+                 AND started_at < now() - interval '15 minutes'
+               RETURNING id""")
+        n = len(cur.fetchall())
+    conn.commit()
+    return n
 
 
 def iniciar_run(conn: psycopg.Connection, source_id: int) -> int:
@@ -302,7 +345,8 @@ def finalizar_run(conn: psycopg.Connection, run_id: int, status: str,
                   jobs_found: int = 0, jobs_new: int = 0,
                   jobs_closed: int = 0, jobs_reactivated: int = 0,
                   http_status: int | None = None,
-                  error: str | None = None) -> None:
+                  error: str | None = None, *,
+                  commit: bool = True) -> None:
     with conn.cursor() as cur:
         cur.execute(
             """UPDATE crawler.runs SET finished_at=now(), status=%s,
@@ -312,7 +356,8 @@ def finalizar_run(conn: psycopg.Connection, run_id: int, status: str,
                WHERE id=%s""",
             (status, completeness, pagination_complete, jobs_found, jobs_new,
              jobs_closed, jobs_reactivated, http_status, error, run_id))
-    conn.commit()
+    if commit:
+        conn.commit()
 
 
 def retencao_fechadas(conn: psycopg.Connection, dias: int = 90,

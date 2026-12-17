@@ -60,6 +60,11 @@ O socket só abre no IP validado na hora da conexão (sem DNS rebinding);
 o drop-in `systemd/job-crawler.service.d/saida-publica.conf` repete a
 regra no kernel.
 
+Cada fonte grava numa transação só (vagas, ausências, estado da fonte,
+run e job): erro de banco desfaz tudo daquela fonte e a rodada segue
+para a próxima; conexão perdida encerra com código 1 e a rodada seguinte
+fecha o que ficou aberto.
+
 ## Uso
 
 ```bash

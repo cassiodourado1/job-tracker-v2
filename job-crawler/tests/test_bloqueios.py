@@ -186,6 +186,8 @@ class _Conn:
     def rollback(self):
         pass
 
+    closed = False
+
 
 def _rodar(monkeypatch, adaptadores):
     conn = _Conn()
@@ -199,7 +201,7 @@ def _rodar(monkeypatch, adaptadores):
         c.fonte = j["source_id"]
         return j
 
-    def suspender(c, sid, motivo, detalhe, retry_after=None):
+    def suspender(c, sid, motivo, detalhe, retry_after=None, commit=True):
         reg["susp"].append((sid, motivo, retry_after))
         estado = "blocked" if politica.explicito(motivo) else "deferred"
         return {"estado": estado, "consecutivos": 1, "segundos": 1,
@@ -214,17 +216,19 @@ def _rodar(monkeypatch, adaptadores):
     monkeypatch.setattr(cli.db, "iniciar_run", lambda c, sid: 100 + sid)
     monkeypatch.setattr(cli.db, "contar_ativas", lambda c, sid: 0)
     monkeypatch.setattr(cli.db, "gravar_vagas",
-                        lambda c, v, source_id=None: (len(v), 0, 0, 0))
+                        lambda c, v, source_id=None, commit=True:
+                        (len(v), 0, 0, 0))
     monkeypatch.setattr(cli.db, "registrar_ausencias",
-                        lambda c, sid, p, complete: 0)
+                        lambda c, sid, p, complete, commit=True: 0)
+    monkeypatch.setattr(cli.db, "recuperar_runs_interrompidos", lambda c: 0)
     monkeypatch.setattr(cli.db, "suspender_fonte", suspender)
     monkeypatch.setattr(cli.db, "fonte_ok",
-                        lambda c, sid: reg["ok"].append(sid))
+                        lambda c, sid, status="ok": reg["ok"].append(sid))
     monkeypatch.setattr(cli.db, "finalizar_run",
-                        lambda c, rid, st, comp, **kw:
+                        lambda c, rid, st, comp, commit=True, **kw:
                         reg["runs"].append((rid, st, comp)))
     monkeypatch.setattr(cli.db, "concluir_job",
-                        lambda c, jid, st, erro=None:
+                        lambda c, jid, st, erro=None, commit=True:
                         reg["jobs"].append((jid, st)))
     assert cli.cmd_run_once(SimpleNamespace(force=False, max_jobs=20)) == 0
     return reg
