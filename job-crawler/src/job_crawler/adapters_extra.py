@@ -312,7 +312,7 @@ def extrair_jsonld_v2(html: str, url_base: str, empresa: str,
             vt = _data(item.get("validThrough"))
             vagas.append(JobRecord(
                 source=source,
-                company=(_texto(org.get("name")) if isinstance(org, dict) else None) or empresa,
+                company=_texto(org.get("name")) if isinstance(org, dict) else empresa,
                 title=titulo, url=url, external_id=external,
                 description=_texto(item.get("description")),
                 location=local,
