@@ -8,7 +8,10 @@ from __future__ import annotations
 import re
 from urllib.parse import urljoin, urlparse
 
-from .http_client import BlockedError, PoliteClient, ResponseTooLargeError
+import httpx
+
+from .http_client import (BlockedError, PoliteClient, ResponseTooLargeError,
+                          RobotsIndisponivelError)
 from .models import Company
 
 # plataforma -> (padroes, ja suportada pelo tracker)
@@ -80,9 +83,10 @@ def descobrir(client: PoliteClient, nome: str, entrada: str) -> Company:
     except BlockedError:
         empresa.status = "blocked"
         return empresa
-    except ResponseTooLargeError:
-        # Pagina acima do limite: nao truncar nem derrubar o lote inteiro
-        # do discover; a empresa fica 'failed' p/ revisao (subir o limite).
+    except (ResponseTooLargeError, RobotsIndisponivelError, httpx.HTTPError):
+        # Pagina acima do limite, robots fora do ar ou timeout: nao
+        # derrubar o lote inteiro do discover por uma empresa; ela fica
+        # 'failed' e o proximo discover tenta de novo.
         empresa.status = "failed"
         return empresa
     if status != 200:
@@ -102,7 +106,8 @@ def descobrir(client: PoliteClient, nome: str, entrada: str) -> Company:
             return empresa
         try:
             st, fin, h = client.get(cand)
-        except (BlockedError, ResponseTooLargeError):
+        except (BlockedError, ResponseTooLargeError,
+                RobotsIndisponivelError, httpx.HTTPError):
             continue
         if st != 200 or not h:
             continue

@@ -19,15 +19,23 @@ Protecao SSRF (fail-closed, antes de CADA requisicao, robots incluido):
   conectasse fosse um proxy, a validacao DNS local nao garantiria o
   destino real.
 
-Limite residual conhecido -- DNS rebinding (TOCTOU): validamos o que
-getaddrinfo retorna, mas o httpx resolve o hostname de novo, por conta
-propria, ao conectar. Um DNS atacante com TTL ~0 poderia responder IP
-publico na nossa resolucao e IP privado na resolucao do httpx. Fechar
-isso de verdade exige conectar no IP validado carregando Host/SNI e
-validacao de certificado para o hostname (transport customizado), o
-que fica fora desta frente. O que esta garantido aqui: literal
-privado, hostname que resolve (na nossa consulta) para privado e
-redirect para qualquer um desses nunca sao requisitados.
+DNS rebinding (TOCTOU) fechado na conexao: a validacao acima resolve o
+nome, mas sozinha nao basta, porque o httpx resolveria de novo ao
+conectar e um DNS atacante com TTL ~0 poderia trocar o IP publico por
+um privado entre as duas consultas. Por isso o transporte usa um
+backend de rede proprio (_BackendSoIpPublico): no momento da conexao
+ele resolve o nome UMA vez, recusa se qualquer endereco nao for
+publico e abre o socket direto no IP que acabou de validar, conferindo
+o par conectado. TLS continua com SNI e certificado do hostname (o
+httpcore passa server_hostname da origem, nao do IP), e o Host vai no
+cabecalho como sempre. A validacao antes da requisicao fica como
+recusa cedo (redirect e robots nao chegam nem a tentar conectar).
+
+Robots.txt segue a RFC 9309: 200 = regras; 4xx (exceto 429) = arquivo
+ausente, coleta liberada; 429, 5xx, timeout ou falha de conexao =
+indisponivel, e ai a RFC manda assumir proibicao total. Nesse caso
+levanta RobotsIndisponivelError (falha temporaria: a fonte volta pela
+fila com backoff, sem suspender e sem cachear o robots).
 
 Corpo da resposta NUNCA e truncado: JSON/HTML cortado no meio vira parse
 quebrado ou coleta parcial silenciosa (vaga some e pode ser fechada por
@@ -46,7 +54,9 @@ import time
 from urllib.parse import ParseResult, urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
+import httpcore
 import httpx
+from httpcore._backends.sync import SyncStream
 
 UA = os.environ.get("CRAWLER_USER_AGENT",
                     "job-crawler-pessoal/0.1 (+contato via site da empresa)")
@@ -68,6 +78,14 @@ class BlockedError(Exception):
 
     Tambem e o erro de SSRF/redirect recusado e de DNS que nao prova
     host publico: nesses casos nenhuma requisicao ao alvo foi feita.
+    """
+
+
+class RobotsIndisponivelError(Exception):
+    """robots.txt inacessivel por motivo temporario (429, 5xx, rede).
+
+    Nao e BlockedError: o site nao nos recusou, so nao respondeu; a RFC
+    9309 manda nao coletar enquanto isso, e a fonte tenta de novo depois.
     """
 
 
@@ -171,10 +189,18 @@ def _validar_url_publica(url: str) -> ParseResult:
         host_dns = host.encode("idna").decode("ascii") if literal is None else host
     except UnicodeError:
         raise BlockedError(f"host invalido recusado: {host}") from None
+    _resolver_publico(host_dns, porta or (443 if p.scheme == "https" else 80))
+    return p
+
+
+def _resolver_publico(host: str, porta: int) -> list[tuple]:
+    """getaddrinfo + recusa se QUALQUER endereco nao for publico.
+
+    Devolve as tuplas (family, sockaddr) para quem vai conectar usar
+    exatamente o que foi validado aqui.
+    """
     try:
-        infos = socket.getaddrinfo(
-            host_dns, porta or (443 if p.scheme == "https" else 80),
-            type=socket.SOCK_STREAM)
+        infos = socket.getaddrinfo(host, porta, type=socket.SOCK_STREAM)
     except OSError as e:
         # Fail-closed: sem provar que resolve so para IP publico, nao
         # requisita (nem o robots). Fonte legitima com DNS quebrado
@@ -182,6 +208,7 @@ def _validar_url_publica(url: str) -> ParseResult:
         raise BlockedError(f"DNS nao resolveu {host}: {e}") from None
     if not infos:
         raise BlockedError(f"DNS sem enderecos para {host}")
+    validados = []
     for info in infos:
         endereco = info[4][0]
         try:
@@ -193,7 +220,66 @@ def _validar_url_publica(url: str) -> ParseResult:
         if not _ip_publico(ip):
             raise BlockedError(
                 f"host nao publico recusado: {host} resolve para {endereco}")
-    return p
+        validados.append((info[0], info[4]))
+    return validados
+
+
+class _BackendSoIpPublico(httpcore.SyncBackend):
+    """Backend de rede que so conecta em IP publico validado na hora.
+
+    Substitui o socket.create_connection(host) do httpcore, que faria
+    uma segunda resolucao DNS fora do nosso controle.
+    """
+
+    def connect_tcp(self, host, port, timeout=None, local_address=None,
+                    socket_options=None):
+        enderecos = _resolver_publico(
+            host.decode() if isinstance(host, bytes) else host, port)
+        ultimo: Exception | None = None
+        for familia, sockaddr in enderecos:
+            sock = socket.socket(familia, socket.SOCK_STREAM)
+            try:
+                sock.settimeout(timeout)
+                if local_address is not None:
+                    sock.bind((local_address, 0))
+                sock.connect(sockaddr)
+                for opcao in socket_options or ():
+                    sock.setsockopt(*opcao)
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                # Confere o par realmente conectado, nao so o que pedimos.
+                par = ipaddress.ip_address(sock.getpeername()[0])
+                if not _ip_publico(par):
+                    raise BlockedError(f"conexao em endereco nao publico: {par}")
+                return SyncStream(sock)
+            except BlockedError:
+                sock.close()
+                raise
+            except socket.timeout as e:
+                sock.close()
+                ultimo = httpcore.ConnectTimeout(str(e))
+            except OSError as e:
+                sock.close()
+                ultimo = httpcore.ConnectError(str(e))
+        raise ultimo or httpcore.ConnectError(f"sem endereco para {host}")
+
+
+def _transporte_ip_validado() -> httpx.HTTPTransport:
+    """HTTPTransport normal com o backend acima no pool.
+
+    O httpx nao expoe network_backend; o pool do httpcore guarda em
+    _network_backend. Se uma versao futura mudar isso, falha na
+    construcao em vez de seguir sem a protecao (fail-closed).
+    """
+    t = httpx.HTTPTransport()
+    pool = getattr(t, "_pool", None)
+    if (not isinstance(pool, httpcore.ConnectionPool)
+            or not isinstance(getattr(pool, "_network_backend", None),
+                              httpcore.SyncBackend)):
+        raise RuntimeError(
+            "httpx/httpcore mudaram a estrutura interna; sem como fixar o "
+            "IP validado na conexao, cliente recusado")
+    pool._network_backend = _BackendSoIpPublico()
+    return t
 
 
 class PoliteClient:
@@ -211,7 +297,10 @@ class PoliteClient:
             follow_redirects=False,
             # Sem proxy de ambiente: a validacao DNS acima so garante
             # o destino se a conexao for direta (ver docstring).
-            trust_env=False, transport=transport)
+            trust_env=False,
+            # Teste injeta MockTransport; producao sempre usa o backend
+            # que conecta so no IP validado.
+            transport=transport or _transporte_ip_validado())
 
     def _esperar(self, host: str) -> None:
         resto = self.delay - (time.monotonic() - self._ultima.get(host, 0))
@@ -262,13 +351,21 @@ class PoliteClient:
                 # semantica antiga (sem restricao conhecida).
                 status, _final, texto = self._get_validado(
                     base + "/robots.txt", robots=True)
-            except httpx.HTTPError:
-                status, texto = 0, ""
+            except httpx.HTTPError as e:
+                # Timeout/conexao: inacessivel, nao "ausente". Sem cache,
+                # para a proxima rodada tentar de novo.
+                raise RobotsIndisponivelError(
+                    f"robots.txt inacessivel em {base}: {e}") from None
+            if status == 429 or status >= 500:
+                raise RobotsIndisponivelError(
+                    f"robots.txt respondeu HTTP {status} em {base}; "
+                    f"RFC 9309: coleta suspensa ate responder")
             # BlockedError (SSRF/redirect p/ nao publico, saltos demais)
             # e ResponseTooLargeError propagam: robots cortado ou
             # redirecionado p/ dentro poderia esconder um Disallow;
             # falhar explicito e o comportamento certo. Nada e cacheado
             # nesses casos.
+            # 200 = regras; demais 4xx = sem robots, coleta liberada.
             rp.parse(texto.splitlines() if status == 200 else [])
             self._robots[base] = rp
         return self._robots[base].can_fetch(UA, url)

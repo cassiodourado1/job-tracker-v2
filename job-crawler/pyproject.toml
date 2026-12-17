@@ -8,7 +8,9 @@ version = "0.1.0"
 description = "Servico coletor de vagas que alimenta o job-tracker (sem score/IA/dashboard)"
 requires-python = ">=3.11"
 dependencies = [
-  "httpx>=0.27",
+  "httpx>=0.27,<1",
+  # backend de rede proprio (IP validado na conexao) usa o pool do httpcore 1.x
+  "httpcore>=1.0,<2",
   "selectolax>=0.3",
   "pydantic>=2",
   "psycopg[binary]>=3.1",

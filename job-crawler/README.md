@@ -53,6 +53,11 @@ login/paywall, proteção anti-SSRF, salário só se exibido ao candidato.
 Corpo HTTP nunca é truncado: leitura em streaming até
 `CRAWLER_MAX_RESPONSE_BYTES` (padrão 10 MB); acima disso a fonte falha
 com erro explícito (`ResponseTooLargeError`), sem coleta parcial.
+robots.txt pela RFC 9309: ausente (4xx) libera; 429, 5xx ou rede fora
+não liberam, a fonte falha temporariamente e tenta de novo depois.
+O socket só abre no IP validado na hora da conexão (sem DNS rebinding);
+o drop-in `systemd/job-crawler.service.d/saida-publica.conf` repete a
+regra no kernel.
 
 ## Uso
 
