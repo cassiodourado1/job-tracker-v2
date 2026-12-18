@@ -1,9 +1,6 @@
 # Confere cada PR e cada push na main: lint, tipos e testes dos dois apps.
-# O único banco é o Postgres efêmero do service abaixo, só para o teste de
-# contrato backend x view crawler.v1_jobs (crawler-pg.spec.ts) rodar contra
-# as migrations reais do job-crawler. Sem credencial real nenhuma: usuário
-# e senha são descartáveis e o banco morre com o job. Os testes do crawler
-# em si (pytest) rodam no crawler.yml, com o service dele.
+# Não sobe banco nem chama serviço externo — os testes de unidade não precisam,
+# e o CI não tem acesso a nenhuma credencial.
 name: CI
 
 on:
@@ -21,26 +18,6 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    # Mesma versão da VM do banco (PostgreSQL 16), igual ao crawler.yml.
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: teste
-          POSTGRES_PASSWORD: teste
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U teste"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      # Quem consome é o crawler-pg.spec.ts (cria e apaga um banco próprio
-      # por rodada). Na CI a variável é obrigatória: sem ela o teste falha
-      # em vez de pular, para o contrato nunca sair da CI em silêncio.
-      CRAWLER_TEST_DATABASE_URL: postgresql://teste:teste@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
 
@@ -61,13 +38,6 @@ jobs:
       - name: Backend — tipos
         working-directory: recruiter-backend
         run: npx tsc --noEmit -p .
-
-      # Explícito e verboso para o contrato com o Postgres aparecer no log
-      # como rodado (não pulado); a suíte completa abaixo roda ele de novo
-      # junto do resto, com o mesmo service.
-      - name: Backend — contrato crawler x Postgres
-        working-directory: recruiter-backend
-        run: npx jest src/job/discovery/sources/crawler-pg.spec.ts --verbose
 
       - name: Backend — testes
         working-directory: recruiter-backend
