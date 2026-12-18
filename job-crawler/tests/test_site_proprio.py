@@ -132,6 +132,7 @@ def test_coletar_site_proprio_wp_rest():
     })
     resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
     assert [v.title for v in resultado.vagas] == ["Desenvolvedor C"]
+    assert resultado.completa is True
     assert resultado.vagas[0].external_id == "7"
     assert resultado.vagas[0].published_at is not None
 
@@ -292,3 +293,76 @@ def test_sitemap_http_500_e_parcial():
     resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
     assert resultado.vagas == []
     assert resultado.completa is False
+
+
+# --- Regressao residual PR #74: falha tecnica no WP nao vira completa
+# --- via fallback. Cenario: 3 vagas ativas, sitemap so enxerga 1; se a
+# --- coleta fosse completa, as outras 2 fechariam por ausencia.
+
+URL_SITEMAP = "https://empresa-exemplo.com.br/sitemap.xml"
+SITEMAP_1_VAGA = (
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+    "<url><loc>https://empresa-exemplo.com.br/vagas/"
+    "desenvolvedor-full-stack-pleno/</loc></url></urlset>")
+
+
+def test_wp_timeout_primeira_pagina_sitemap_subconjunto_e_parcial():
+    cliente = ClienteQueFalha(
+        {BASE: WP, URL_TIPOS: TIPOS, URL_SITEMAP: SITEMAP_1_VAGA},
+        {_url_wp(1): TimeoutError("timeout")})
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    # Vaga do fallback preservada, mas coleta parcial: ausencia das
+    # outras vagas nao pode fechar nada.
+    assert [v.title for v in resultado.vagas] == [
+        "Desenvolvedor full stack pleno"]
+    assert resultado.completa is False
+    assert "wp-json" in resultado.motivo
+    assert "ausencia" in resultado.motivo
+
+
+def test_wp_falha_tecnica_types_sitemap_com_vagas_e_parcial():
+    cliente = ClienteQueFalha(
+        {BASE: WP, URL_SITEMAP: SITEMAP_1_VAGA},
+        {URL_TIPOS: ConnectionError("reset")})
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert len(resultado.vagas) == 1
+    assert resultado.completa is False
+    assert "wp-json" in resultado.motivo
+
+
+def test_wp_types_http_500_sitemap_com_vagas_e_parcial():
+    class Cliente500Types(ClienteFalso):
+        def get(self, url):
+            if url == URL_TIPOS:
+                self.chamadas.append(url)
+                return 500, url, "erro"
+            return super().get(url)
+
+    cliente = Cliente500Types({BASE: WP, URL_SITEMAP: SITEMAP_1_VAGA})
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert len(resultado.vagas) == 1
+    assert resultado.completa is False
+
+
+def test_wp_primeira_pagina_http_500_sitemap_com_vagas_e_parcial():
+    class Cliente500Pagina(ClienteFalso):
+        def get(self, url):
+            if url == _url_wp(1):
+                self.chamadas.append(url)
+                return 500, url, "erro"
+            return super().get(url)
+
+    cliente = Cliente500Pagina(
+        {BASE: WP, URL_TIPOS: TIPOS, URL_SITEMAP: SITEMAP_1_VAGA})
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert len(resultado.vagas) == 1
+    assert resultado.completa is False
+
+
+def test_wp_types_404_ausencia_legitima_sitemap_completa():
+    # wp-json nao exposto (404 em /types) e ausencia legitima: nao
+    # contamina o fallback, que pode fechar a coleta como completa.
+    cliente = ClienteFalso({BASE: WP, URL_SITEMAP: SITEMAP_1_VAGA})
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert len(resultado.vagas) == 1
+    assert resultado.completa is True

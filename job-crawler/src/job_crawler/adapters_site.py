@@ -12,11 +12,14 @@ Ordem, tudo no mesmo dominio e com PoliteClient (robots/delay/bloqueio):
 Sem login, sem contornar 403/captcha: BlockedError/FalhaTemporaria do
 PoliteClient propagam em TODOS os caminhos (inclusive wp-json) e a
 politica da fonte decide (suspender/reagendar); apos bloqueio nao se
-continua sondando endpoints. Ausencia legitima de fallback (404 de
-wp-json/sitemap) nao derruba a coleta: vira lista vazia completa, como
-uma pagina de carreiras sem vaga no momento. Falha tecnica de fallback
-(5xx, timeout generico, JSON quebrado no meio da paginacao) vira coleta
-parcial (completa=False), nunca completa: ausencia nao fecha vaga.
+continua sondando endpoints. Ausencia legitima de fallback (404/410 de
+wp-json /types ou de sitemap) nao derruba a coleta: vira lista vazia
+completa, como uma pagina de carreiras sem vaga no momento. Falha
+tecnica (5xx, timeout generico, JSON quebrado) em qualquer caminho —
+inclusive /types e a primeira pagina do wp-json — contamina o
+resultado final como parcial (completa=False), mesmo que um fallback
+posterior encontre vagas: as vagas do fallback sao preservadas, mas
+ausencia nao fecha vaga.
 """
 from __future__ import annotations
 
@@ -80,82 +83,90 @@ def _vaga_wp(item: dict, empresa: str) -> JobRecord | None:
         published_at=publicada)
 
 
+def _motivo_parcial_wp(detalhe: str) -> str:
+    return (f"coleta parcial: wp-json {detalhe}; "
+            "fechamento por ausencia suspenso")
+
+
 def _coletar_wp_rest(client: PoliteClient, url_base: str,
                      empresa: str) -> ResultadoColeta:
     """wp-json paginado. BlockedError/FalhaTemporaria PROPAGAM (politica
     centralizada de suspensao/reagendamento) e nenhum endpoint e sondado
     depois de um bloqueio. completa=False quando o teto de paginas e
     atingido com pagina cheia (sem confirmacao de termino) ou quando uma
-    pagina posterior falha: truncamento nunca e silencioso."""
+    pagina posterior falha: truncamento nunca e silencioso.
+
+    Falha tecnica em /types ou na primeira pagina de um tipo declarado
+    tambem e parcial (nunca lista vazia completa): quem chama ainda pode
+    recorrer ao fallback e preservar as vagas dele, mas o resultado
+    final continua parcial. So 404/410 em /types e ausencia legitima
+    (wp-json nao exposto) e nao contamina o fallback."""
     p = urlparse(url_base)
     raiz = f"{p.scheme}://{p.netloc}"
     try:
         status, _fin, texto = client.get(f"{raiz}/wp-json/wp/v2/types")
     except (BlockedError, FalhaTemporaria):
         raise
-    except Exception:
+    except Exception as e:
+        return ResultadoColeta(
+            [], completa=False,
+            motivo=_motivo_parcial_wp(f"/types falhou ({e})"))
+    if status in (404, 410):
         return ResultadoColeta([], completa=True)
     if status != 200:
-        return ResultadoColeta([], completa=True)
+        return ResultadoColeta(
+            [], completa=False,
+            motivo=_motivo_parcial_wp(f"/types HTTP {status}"))
     try:
         tipos = json.loads(texto)
     except json.JSONDecodeError:
-        return ResultadoColeta([], completa=True)
+        return ResultadoColeta(
+            [], completa=False,
+            motivo=_motivo_parcial_wp("/types JSON invalido"))
     if not isinstance(tipos, dict):
-        return ResultadoColeta([], completa=True)
+        return ResultadoColeta(
+            [], completa=False,
+            motivo=_motivo_parcial_wp("/types resposta inesperada"))
+    falhas: list[str] = []  # contaminacao: falha tecnica em algum tipo
     for slug in _TIPOS_WP:
         tipo = tipos.get(slug)
         if not isinstance(tipo, dict):
             continue
         rest_base = tipo.get("rest_base") or slug
         vagas: list[JobRecord] = []
-        completa = True
-        motivo = None
         for pagina in range(1, MAX_PAGINAS_WP + 1):
             url = (f"{raiz}/wp-json/wp/v2/{rest_base}"
                    f"?per_page={_PER_PAGINA_WP}&page={pagina}")
+            detalhe = None
             try:
                 status, _fin, texto = client.get(url)
             except (BlockedError, FalhaTemporaria):
                 raise
             except Exception as e:
+                detalhe = f"pagina {pagina} falhou ({e})"
+            if detalhe is None and status != 200:
+                detalhe = f"pagina {pagina} HTTP {status}"
+            itens = None
+            if detalhe is None:
+                try:
+                    itens = json.loads(texto)
+                except json.JSONDecodeError:
+                    detalhe = f"pagina {pagina} JSON invalido"
+                else:
+                    if not isinstance(itens, list):
+                        detalhe = f"pagina {pagina} resposta inesperada"
+            if detalhe is not None:
                 if pagina == 1 and not vagas:
-                    completa = None  # tipo nao respondeu: tenta o proximo
+                    # Tipo declarado que nao responde: nao e ausencia
+                    # legitima. Registra a contaminacao e sonda o
+                    # proximo slug; o resultado final fica parcial
+                    # mesmo que outro caminho encontre vagas.
+                    falhas.append(detalhe)
                     break
-                completa = False
-                motivo = (f"coleta parcial: wp-json pagina {pagina} "
-                          f"falhou ({e}); fechamento por ausencia "
-                          "suspenso")
-                break
-            if status != 200:
-                if pagina == 1 and not vagas:
-                    completa = None
-                    break
-                completa = False
-                motivo = (f"coleta parcial: wp-json pagina {pagina} "
-                          f"HTTP {status}; fechamento por ausencia "
-                          "suspenso")
-                break
-            try:
-                itens = json.loads(texto)
-            except json.JSONDecodeError:
-                if pagina == 1 and not vagas:
-                    completa = None
-                    break
-                completa = False
-                motivo = (f"coleta parcial: wp-json pagina {pagina} "
-                          "JSON invalido; fechamento por ausencia "
-                          "suspenso")
-                break
-            if not isinstance(itens, list):
-                if pagina == 1 and not vagas:
-                    completa = None
-                    break
-                completa = False
-                motivo = (f"coleta parcial: wp-json pagina {pagina} "
-                          "resposta inesperada; fechamento por ausencia "
-                          "suspenso")
-                break
+                return ResultadoColeta(
+                    vagas, completa=False,
+                    motivo=_motivo_parcial_wp(
+                        "; ".join(falhas + [detalhe])))
             for item in itens:
                 if isinstance(item, dict):
                     vaga = _vaga_wp(item, empresa)
@@ -164,15 +175,19 @@ def _coletar_wp_rest(client: PoliteClient, url_base: str,
             if len(itens) < _PER_PAGINA_WP:
                 break  # pagina nao cheia: termino confirmado
             if pagina == MAX_PAGINAS_WP:
-                completa = False
-                motivo = (f"coleta parcial: wp-json alem do teto de "
-                          f"{MAX_PAGINAS_WP} paginas sem confirmacao de "
-                          "termino; fechamento por ausencia suspenso")
-        if completa is None:
-            continue  # este tipo nao rendeu nada: sonda o proximo slug
-        if vagas or not completa:
-            return ResultadoColeta(vagas, completa=completa, motivo=motivo)
-    return ResultadoColeta([], completa=True)
+                return ResultadoColeta(
+                    vagas, completa=False,
+                    motivo=_motivo_parcial_wp("; ".join(falhas + [
+                        f"alem do teto de {MAX_PAGINAS_WP} paginas sem "
+                        "confirmacao de termino"])))
+        if vagas:
+            return ResultadoColeta(
+                vagas, completa=not falhas,
+                motivo=_motivo_parcial_wp("; ".join(falhas))
+                if falhas else None)
+    return ResultadoColeta(
+        [], completa=not falhas,
+        motivo=_motivo_parcial_wp("; ".join(falhas)) if falhas else None)
 
 
 def _coletar_sitemap_filtrado(client: PoliteClient, url_base: str,
@@ -265,7 +280,21 @@ def coletar_site_proprio(client: PoliteClient, url: str,
 
     if "wp-content" in texto or "wp-json" in texto:
         resultado = _coletar_wp_rest(client, final, empresa)
-        if resultado.vagas or not resultado.completa:
+        if resultado.vagas and resultado.completa:
             return resultado
+        if not resultado.completa:
+            # Falha tecnica no caminho primario contamina o resultado:
+            # o fallback ainda roda e as vagas dele sao preservadas
+            # (dedupe por URL), mas a coleta final fica parcial mesmo
+            # que o sitemap responda completo com um subconjunto.
+            fallback = _coletar_sitemap_filtrado(client, final, empresa)
+            vistos = {v.url for v in resultado.vagas}
+            vagas = resultado.vagas + [
+                v for v in fallback.vagas if v.url not in vistos]
+            motivos = [m for m in (resultado.motivo, fallback.motivo) if m]
+            return ResultadoColeta(
+                vagas, completa=False,
+                motivo="; ".join(motivos) or _motivo_parcial_wp(
+                    "falha tecnica"))
 
     return _coletar_sitemap_filtrado(client, final, empresa)
