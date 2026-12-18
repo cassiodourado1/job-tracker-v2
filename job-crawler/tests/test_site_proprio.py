@@ -127,7 +127,7 @@ def test_coletar_site_proprio_wp_rest():
     cliente = ClienteFalso({
         BASE: carreiras,
         "https://empresa-exemplo.com.br/wp-json/wp/v2/types": tipos,
-        "https://empresa-exemplo.com.br/wp-json/wp/v2/vagas?per_page=100":
+        "https://empresa-exemplo.com.br/wp-json/wp/v2/vagas?per_page=100&page=1":
             itens,
     })
     resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
@@ -158,3 +158,137 @@ def test_discovery_ats_externo_nao_vira_site_proprio():
     assert emp.platform == "rhgestor"
     assert emp.status == "covered"
     assert emp.covered_by_tracker is True
+
+
+# --- Regressao revisao PR #74: bloqueio, paginacao WP, falha de sitemap ---
+
+import json as _json
+
+import pytest
+
+from job_crawler.http_client import BlockedError, FalhaTemporaria
+
+WP = '<link rel="stylesheet" href="/wp-content/themes/x.css">'
+TIPOS = '{"vagas": {"rest_base": "vagas"}}'
+URL_TIPOS = "https://empresa-exemplo.com.br/wp-json/wp/v2/types"
+
+
+def _url_wp(pagina):
+    return ("https://empresa-exemplo.com.br/wp-json/wp/v2/vagas"
+            f"?per_page=100&page={pagina}")
+
+
+def _itens(inicio, qtd):
+    return _json.dumps([{
+        "id": i,
+        "link": f"https://empresa-exemplo.com.br/vagas/cargo-{i}/",
+        "date_gmt": "2026-12-10T12:00:00",
+        "title": {"rendered": f"Desenvolvedor {i}"},
+    } for i in range(inicio, inicio + qtd)])
+
+
+class ClienteQueFalha(ClienteFalso):
+    """ClienteFalso que levanta excecao nas URLs marcadas."""
+
+    def __init__(self, paginas, falhas):
+        super().__init__(paginas)
+        self.falhas = falhas  # url -> excecao
+
+    def get(self, url):
+        if url in self.falhas:
+            self.chamadas.append(url)
+            raise self.falhas[url]
+        return super().get(url)
+
+
+def test_wp_rest_bloqueio_propaga_e_nao_sonda_mais():
+    cliente = ClienteQueFalha(
+        {BASE: WP},
+        {URL_TIPOS: BlockedError("captcha", motivo="captcha")})
+    with pytest.raises(BlockedError):
+        coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    # Nenhum endpoint sondado depois do bloqueio (nem sitemap).
+    assert cliente.chamadas == [BASE, URL_TIPOS]
+
+
+def test_wp_rest_falha_temporaria_propaga():
+    cliente = ClienteQueFalha(
+        {BASE: WP, URL_TIPOS: TIPOS},
+        {_url_wp(1): FalhaTemporaria("429", motivo="http_429",
+                                     retry_after=60)})
+    with pytest.raises(FalhaTemporaria):
+        coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert cliente.chamadas == [BASE, URL_TIPOS, _url_wp(1)]
+
+
+def test_wp_rest_timeout_na_pagina_seguinte_propaga():
+    # Timeout do PoliteClient e FalhaTemporaria: mesmo no meio da
+    # paginacao, propaga para reagendamento (nao vira parcial silencioso).
+    cliente = ClienteQueFalha(
+        {BASE: WP, URL_TIPOS: TIPOS, _url_wp(1): _itens(1, 100)},
+        {_url_wp(2): FalhaTemporaria("timeout", motivo="rede")})
+    with pytest.raises(FalhaTemporaria):
+        coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+
+
+def test_wp_rest_paginacao_acima_de_100():
+    cliente = ClienteFalso({
+        BASE: WP, URL_TIPOS: TIPOS,
+        _url_wp(1): _itens(1, 100),
+        _url_wp(2): _itens(101, 37),
+    })
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert len(resultado.vagas) == 137
+    assert resultado.completa is True
+
+
+def test_wp_rest_teto_de_paginas_sem_termino_e_parcial():
+    paginas = {BASE: WP, URL_TIPOS: TIPOS}
+    for pagina in range(1, 11):
+        paginas[_url_wp(pagina)] = _itens((pagina - 1) * 100 + 1, 100)
+    cliente = ClienteFalso(paginas)
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert len(resultado.vagas) == 1000
+    assert resultado.completa is False
+    assert "teto" in resultado.motivo
+
+
+def test_wp_rest_falha_tecnica_no_meio_e_parcial():
+    cliente = ClienteQueFalha(
+        {BASE: WP, URL_TIPOS: TIPOS, _url_wp(1): _itens(1, 100)},
+        {_url_wp(2): ConnectionError("reset")})
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert len(resultado.vagas) == 100
+    assert resultado.completa is False
+
+
+def test_sitemap_ausente_e_completa_vazia():
+    cliente = ClienteFalso({BASE: "<h1>Carreiras</h1>"})
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert resultado.vagas == []
+    assert resultado.completa is True
+
+
+def test_sitemap_falha_tecnica_e_parcial_nao_completa():
+    url_sitemap = "https://empresa-exemplo.com.br/sitemap.xml"
+    cliente = ClienteQueFalha(
+        {BASE: "<h1>Carreiras</h1>"},
+        {url_sitemap: ConnectionError("timeout")})
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert resultado.vagas == []
+    assert resultado.completa is False
+    assert "ausencia" in resultado.motivo
+
+
+def test_sitemap_http_500_e_parcial():
+    class Cliente500(ClienteFalso):
+        def get(self, url):
+            if url.endswith("/sitemap.xml"):
+                self.chamadas.append(url)
+                return 500, url, "erro"
+            return super().get(url)
+
+    cliente = Cliente500({BASE: "<h1>Carreiras</h1>"})
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert resultado.vagas == []
+    assert resultado.completa is False

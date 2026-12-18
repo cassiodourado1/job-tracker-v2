@@ -10,9 +10,13 @@ Ordem, tudo no mesmo dominio e com PoliteClient (robots/delay/bloqueio):
    oportunidade, nunca carreira/blog), so se nada acima rendeu.
 
 Sem login, sem contornar 403/captcha: BlockedError/FalhaTemporaria do
-PoliteClient propagam e a politica da fonte decide (suspender/reagendar).
-Fallback que falha (404 de wp-json/sitemap) nao derruba a coleta: vira
-lista vazia, como uma pagina de carreiras sem vaga no momento.
+PoliteClient propagam em TODOS os caminhos (inclusive wp-json) e a
+politica da fonte decide (suspender/reagendar); apos bloqueio nao se
+continua sondando endpoints. Ausencia legitima de fallback (404 de
+wp-json/sitemap) nao derruba a coleta: vira lista vazia completa, como
+uma pagina de carreiras sem vaga no momento. Falha tecnica de fallback
+(5xx, timeout generico, JSON quebrado no meio da paginacao) vira coleta
+parcial (completa=False), nunca completa: ausencia nao fecha vaga.
 """
 from __future__ import annotations
 
@@ -31,6 +35,8 @@ from .http_client import BlockedError, FalhaTemporaria, PoliteClient
 from .models import JobRecord, ResultadoColeta
 
 MAX_PAGINAS_LISTAGEM = 3
+MAX_PAGINAS_WP = 10          # teto wp-json: 10 paginas x 100 = 1000 vagas
+_PER_PAGINA_WP = 100
 _TIPOS_WP = ("vagas", "vaga", "jobs", "job", "oportunidades",
              "oportunidade", "carreiras", "positions", "openings")
 _RE_SITEMAP_VAGA = re.compile(
@@ -51,74 +57,122 @@ def _proxima_pagina(html: str, url_base: str) -> str | None:
     return None
 
 
+def _vaga_wp(item: dict, empresa: str) -> JobRecord | None:
+    titulo = ((item.get("title") or {}).get("rendered") or "")
+    titulo = re.sub(r"<[^>]+>", " ", titulo)
+    titulo = re.sub(r"\s+", " ", titulo).strip()
+    link = item.get("link") or ""
+    if not titulo or not link or "banco de talentos" in titulo.lower():
+        return None
+    publicada = None
+    bruto = item.get("date_gmt") or item.get("date")
+    if isinstance(bruto, str) and bruto:
+        try:
+            publicada = datetime.fromisoformat(bruto.replace("Z", "+00:00"))
+            if publicada.tzinfo is None:
+                publicada = publicada.replace(tzinfo=timezone.utc)
+        except ValueError:
+            publicada = None
+    return JobRecord(
+        source="crawler:site-proprio", company=empresa,
+        title=titulo, url=link,
+        external_id=str(item["id"]) if item.get("id") else None,
+        published_at=publicada)
+
+
 def _coletar_wp_rest(client: PoliteClient, url_base: str,
-                     empresa: str) -> list[JobRecord]:
+                     empresa: str) -> ResultadoColeta:
+    """wp-json paginado. BlockedError/FalhaTemporaria PROPAGAM (politica
+    centralizada de suspensao/reagendamento) e nenhum endpoint e sondado
+    depois de um bloqueio. completa=False quando o teto de paginas e
+    atingido com pagina cheia (sem confirmacao de termino) ou quando uma
+    pagina posterior falha: truncamento nunca e silencioso."""
     p = urlparse(url_base)
     raiz = f"{p.scheme}://{p.netloc}"
     try:
         status, _fin, texto = client.get(f"{raiz}/wp-json/wp/v2/types")
     except (BlockedError, FalhaTemporaria):
-        return []
+        raise
     except Exception:
-        return []
+        return ResultadoColeta([], completa=True)
     if status != 200:
-        return []
+        return ResultadoColeta([], completa=True)
     try:
         tipos = json.loads(texto)
     except json.JSONDecodeError:
-        return []
+        return ResultadoColeta([], completa=True)
     if not isinstance(tipos, dict):
-        return []
-    vagas: list[JobRecord] = []
+        return ResultadoColeta([], completa=True)
     for slug in _TIPOS_WP:
         tipo = tipos.get(slug)
         if not isinstance(tipo, dict):
             continue
         rest_base = tipo.get("rest_base") or slug
-        try:
-            status, _fin, texto = client.get(
-                f"{raiz}/wp-json/wp/v2/{rest_base}?per_page=100")
-        except (BlockedError, FalhaTemporaria):
-            continue
-        except Exception:
-            continue
-        if status != 200:
-            continue
-        try:
-            itens = json.loads(texto)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(itens, list):
-            continue
-        for item in itens:
-            if not isinstance(item, dict):
-                continue
-            titulo = ((item.get("title") or {}).get("rendered") or "")
-            titulo = re.sub(r"<[^>]+>", " ", titulo)
-            titulo = re.sub(r"\s+", " ", titulo).strip()
-            link = item.get("link") or ""
-            if not titulo or not link:
-                continue
-            if "banco de talentos" in titulo.lower():
-                continue
-            publicada = None
-            bruto = item.get("date_gmt") or item.get("date")
-            if isinstance(bruto, str) and bruto:
-                try:
-                    publicada = datetime.fromisoformat(
-                        bruto.replace("Z", "+00:00"))
-                    if publicada.tzinfo is None:
-                        publicada = publicada.replace(tzinfo=timezone.utc)
-                except ValueError:
-                    publicada = None
-            vagas.append(JobRecord(
-                source="crawler:site-proprio", company=empresa,
-                title=titulo, url=link,
-                external_id=str(item["id"]) if item.get("id") else None,
-                published_at=publicada))
-        if vagas:
-            break
-    return vagas
+        vagas: list[JobRecord] = []
+        completa = True
+        motivo = None
+        for pagina in range(1, MAX_PAGINAS_WP + 1):
+            url = (f"{raiz}/wp-json/wp/v2/{rest_base}"
+                   f"?per_page={_PER_PAGINA_WP}&page={pagina}")
+            try:
+                status, _fin, texto = client.get(url)
+            except (BlockedError, FalhaTemporaria):
+                raise
+            except Exception as e:
+                if pagina == 1 and not vagas:
+                    completa = None  # tipo nao respondeu: tenta o proximo
+                    break
+                completa = False
+                motivo = (f"coleta parcial: wp-json pagina {pagina} "
+                          f"falhou ({e}); fechamento por ausencia "
+                          "suspenso")
+                break
+            if status != 200:
+                if pagina == 1 and not vagas:
+                    completa = None
+                    break
+                completa = False
+                motivo = (f"coleta parcial: wp-json pagina {pagina} "
+                          f"HTTP {status}; fechamento por ausencia "
+                          "suspenso")
+                break
+            try:
+                itens = json.loads(texto)
+            except json.JSONDecodeError:
+                if pagina == 1 and not vagas:
+                    completa = None
+                    break
+                completa = False
+                motivo = (f"coleta parcial: wp-json pagina {pagina} "
+                          "JSON invalido; fechamento por ausencia "
+                          "suspenso")
+                break
+            if not isinstance(itens, list):
+                if pagina == 1 and not vagas:
+                    completa = None
+                    break
+                completa = False
+                motivo = (f"coleta parcial: wp-json pagina {pagina} "
+                          "resposta inesperada; fechamento por ausencia "
+                          "suspenso")
+                break
+            for item in itens:
+                if isinstance(item, dict):
+                    vaga = _vaga_wp(item, empresa)
+                    if vaga:
+                        vagas.append(vaga)
+            if len(itens) < _PER_PAGINA_WP:
+                break  # pagina nao cheia: termino confirmado
+            if pagina == MAX_PAGINAS_WP:
+                completa = False
+                motivo = (f"coleta parcial: wp-json alem do teto de "
+                          f"{MAX_PAGINAS_WP} paginas sem confirmacao de "
+                          "termino; fechamento por ausencia suspenso")
+        if completa is None:
+            continue  # este tipo nao rendeu nada: sonda o proximo slug
+        if vagas or not completa:
+            return ResultadoColeta(vagas, completa=completa, motivo=motivo)
+    return ResultadoColeta([], completa=True)
 
 
 def _coletar_sitemap_filtrado(client: PoliteClient, url_base: str,
@@ -135,8 +189,25 @@ def _coletar_sitemap_filtrado(client: PoliteClient, url_base: str,
             [], completa=False,
             motivo=f"coleta parcial: sitemap inacessivel ({e}); "
                    "fechamento por ausencia suspenso")
-    except Exception:
-        return ResultadoColeta([], completa=True)
+    except RuntimeError as e:
+        # coletar_sitemap levanta RuntimeError("HTTP <status> em <url>")
+        # quando o sitemap raiz nao responde 200. 404/410 = ausencia
+        # legitima (site sem sitemap): coleta vazia completa. Qualquer
+        # outro status e falha tecnica: parcial, ausencia nao fecha vaga.
+        m = re.match(r"HTTP (\d+) ", str(e))
+        if m and int(m.group(1)) in (404, 410):
+            return ResultadoColeta([], completa=True)
+        return ResultadoColeta(
+            [], completa=False,
+            motivo=f"coleta parcial: sitemap falhou ({e}); "
+                   "fechamento por ausencia suspenso")
+    except Exception as e:
+        # Falha tecnica generica (timeout, parse, rede) NUNCA vira coleta
+        # completa vazia: isso fecharia vagas por ausencia indevidamente.
+        return ResultadoColeta(
+            [], completa=False,
+            motivo=f"coleta parcial: sitemap falhou ({e}); "
+                   "fechamento por ausencia suspenso")
     vagas = [v for v in resultado.vagas
              if _RE_SITEMAP_VAGA.search(urlparse(v.url).path)
              and titulo_parece_cargo(v.title)]
@@ -193,8 +264,8 @@ def coletar_site_proprio(client: PoliteClient, url: str,
         return ResultadoColeta(vagas, completa=True)
 
     if "wp-content" in texto or "wp-json" in texto:
-        vagas = _coletar_wp_rest(client, final, empresa)
-        if vagas:
-            return ResultadoColeta(vagas, completa=True)
+        resultado = _coletar_wp_rest(client, final, empresa)
+        if resultado.vagas or not resultado.completa:
+            return resultado
 
     return _coletar_sitemap_filtrado(client, final, empresa)
