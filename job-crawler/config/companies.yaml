@@ -384,3 +384,6 @@ companies:
   - {name: "ProgramaThor", url: "https://programathor.com.br/jobs-city/remoto"}
   # Dextra Digital no Workable (adaptador ja existente, so semente).
   - {name: "Dextra Digital", url: "https://apply.workable.com/dextra"}
+  - {name: "Craf Tech", url: "https://jobs.quickin.io/craftech/jobs"}
+  - {name: "Dynamox", url: "https://dynamox.vagas.solides.com.br"}
+  - {name: "Qi Network", url: "https://qinetwork.vagas.solides.com.br"}
