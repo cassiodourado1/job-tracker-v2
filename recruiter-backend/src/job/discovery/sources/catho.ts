@@ -38,9 +38,7 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024;
 /** Mesmos domínios do remetente, por suffix exato: `evilcatho.com.br` não entra. */
 function isCathoSender(address: string): boolean {
   const at = address.lastIndexOf('@');
-  const host = (at < 0 ? address : address.slice(at + 1))
-    .trim()
-    .toLowerCase();
+  const host = (at < 0 ? address : address.slice(at + 1)).trim().toLowerCase();
 
   return host === 'catho.com.br' || host.endsWith('.catho.com.br');
 }
@@ -97,11 +95,15 @@ export class CathoSource implements DiscoverySource {
     // Tamanho estourado é erro explícito, não corte: um arquivo grande demais
     // pode ser exportação errada, e a rodada registra a falha da fonte em vez
     // de mostrar um subconjunto que parece completo.
-    const info = await stat(this.filePath).catch((error: NodeJS.ErrnoException) => {
-      this.logger.warn(`catho: não foi possível ler CATHO_JOBS_FILE (${error.code ?? 'erro'}).`);
+    const info = await stat(this.filePath).catch(
+      (error: NodeJS.ErrnoException) => {
+        this.logger.warn(
+          `catho: não foi possível ler CATHO_JOBS_FILE (${error.code ?? 'erro'}).`,
+        );
 
-      return null;
-    });
+        return null;
+      },
+    );
 
     if (!info) {
       return [];

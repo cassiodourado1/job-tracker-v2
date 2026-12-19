@@ -23,13 +23,19 @@ function itemDoArquivo(id: number) {
 
 function prismaCom(
   linhas: { fromAddress: string; receivedAt: Date; bodyText: string | null }[],
-): PrismaService {
-  return {
-    emailMessage: { findMany: jest.fn().mockResolvedValue(linhas) },
+): { prisma: PrismaService; findMany: jest.Mock<Promise<unknown>, [unknown]> } {
+  const findMany = jest.fn((_args: unknown) => {
+    void _args;
+    return Promise.resolve(linhas);
+  });
+  const prisma = {
+    emailMessage: { findMany },
   } as unknown as PrismaService;
+
+  return { prisma, findMany };
 }
 
-const SEM_EMAIL = prismaCom([]);
+const SEM_EMAIL = prismaCom([]).prisma;
 
 describe('CathoSource', () => {
   let dir: string;
@@ -51,7 +57,9 @@ describe('CathoSource', () => {
   }
 
   it('importa todas as entradas válidas, sem teto de quantidade (501 itens)', async () => {
-    const itens = Array.from({ length: 501 }, (_, i) => itemDoArquivo(900000000 + i));
+    const itens = Array.from({ length: 501 }, (_, i) =>
+      itemDoArquivo(900000000 + i),
+    );
     const caminho = await arquivo(JSON.stringify(itens));
 
     const result = await new CathoSource(SEM_EMAIL, caminho).fetch();
@@ -81,7 +89,7 @@ describe('CathoSource', () => {
       ]),
     );
 
-    const prisma = prismaCom([
+    const { prisma } = prismaCom([
       {
         fromAddress: 'alertas@catho.com.br',
         receivedAt: new Date('2026-12-01T00:00:00.000Z'),
@@ -100,7 +108,7 @@ describe('CathoSource', () => {
   });
 
   it('só lê remetente verificado da Catho e pede o filtro de verificação ao banco', async () => {
-    const prisma = prismaCom([
+    const { prisma, findMany } = prismaCom([
       {
         fromAddress: 'alertas@evilcatho.com.br',
         receivedAt: new Date(),
@@ -115,11 +123,11 @@ describe('CathoSource', () => {
 
     const result = await new CathoSource(prisma, null).fetch();
 
-    expect(prisma.emailMessage.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ senderVerified: true }),
-      }),
-    );
+    const chamada = findMany.mock.calls[0]?.[0] as {
+      where?: { senderVerified?: boolean };
+    };
+
+    expect(chamada.where?.senderVerified).toBe(true);
     expect(result.map((r) => r.url)).toEqual([linkDe(900000021)]);
   });
 

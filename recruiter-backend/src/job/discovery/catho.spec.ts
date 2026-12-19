@@ -22,7 +22,9 @@ describe('cathoJobRef', () => {
 
   it('aceita barra final, host sem www e query de rastreio, e canonicaliza', () => {
     expect(
-      cathoJobRef('https://catho.com.br/vagas/dev-exemplo-senior/900000001/?utm=x'),
+      cathoJobRef(
+        'https://catho.com.br/vagas/dev-exemplo-senior/900000001/?utm=x',
+      ),
     ).toEqual({ id: '900000001', slug: 'dev-exemplo-senior', url: URL_OK });
   });
 
