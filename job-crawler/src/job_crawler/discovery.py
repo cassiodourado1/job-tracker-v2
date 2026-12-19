@@ -53,7 +53,8 @@ PLATAFORMAS: dict[str, tuple[list[str], bool]] = {
     "geekhunter": (["geekhunter.com"], False),
     "programathor": (["programathor.com.br"], False),
     "github-vagas": (["github.com/frontendbr/vagas",
-                      "github.com/backend-br/vagas"], False),
+                      "github.com/backend-br/vagas",
+                      "github.com/velrino/jobs"], False),
     # ATS externos sem adaptador no crawler: registrar como covered
     # para nao contar a landing da empresa como site proprio nem
     # coletar duplicado (evidencia 17/12/2026: Bluesoft/RHGestor,

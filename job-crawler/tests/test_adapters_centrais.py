@@ -295,6 +295,8 @@ def test_discovery_fontes_centrais():
         "https://github.com/frontendbr/vagas") == ("github-vagas", False)
     assert detectar_plataforma(
         "https://github.com/backend-br/vagas") == ("github-vagas", False)
+    assert detectar_plataforma(
+        "https://github.com/velrino/jobs") == ("github-vagas", False)
 
 
 def test_host_invalido_recusado():
