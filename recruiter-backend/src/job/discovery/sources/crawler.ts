@@ -190,7 +190,9 @@ export class CrawlerSource implements DiscoverySource {
         consume: (page) => {
           // O lote vira vagas e sai de cena: as linhas brutas não ficam
           // acumuladas, só o que for `JobSearchResult` válido.
-          const parsed = parseEach(page, (row) => toResult(row));
+          const parsed = parseEach(page, (row) =>
+            toResult(row as CrawlerJobRow),
+          );
 
           dropped += parsed.dropped;
           for (const job of parsed.ok) {

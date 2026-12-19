@@ -84,6 +84,6 @@ describePg('CrawlerSource via Prisma (Postgres real)', () => {
     const { rows } = await banco.client.query(
       `SELECT count(*)::int AS n FROM crawler.staging_jobs`,
     );
-    expect(rows[0].n).toBeGreaterThan(VOLUME_MAX);
+    expect((rows[0] as { n: number }).n).toBeGreaterThan(VOLUME_MAX);
   }, 60_000);
 });

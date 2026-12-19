@@ -59,18 +59,18 @@ function sessao(
   let fetches = 0;
 
   const sql: CrawlerSql = {
-    execute: async () => 0,
-    query: async (text) => {
+    execute: () => Promise.resolve(0),
+    query: (text) => {
       fetches += 1;
       if (options.falhaNoFetch === fetches) {
-        throw new Error(`staging caiu no lote ${fetches}`);
+        return Promise.reject(new Error(`staging caiu no lote ${fetches}`));
       }
 
       const n = Number(/FETCH FORWARD (\d+)/.exec(text)?.[1] ?? 0);
       const pagina = rows.slice(posicao, posicao + n);
       posicao += pagina.length;
 
-      return pagina;
+      return Promise.resolve(pagina);
     },
   };
 
@@ -142,7 +142,7 @@ describe('leitura em lotes por cursor', () => {
     let relogio = 0;
 
     await expect(
-      percorrerLotes(async () => rows.slice(0, 500), {
+      percorrerLotes(() => Promise.resolve(rows.slice(0, 500)), {
         batchSize: 500,
         budgetMs: 2_500,
         now: () => (relogio += 1_000),
@@ -153,7 +153,7 @@ describe('leitura em lotes por cursor', () => {
     );
 
     // Sem estourar: fecha com a contagem de lotes e linhas.
-    const ok = await percorrerLotes(async () => rows.slice(0, 10), {
+    const ok = await percorrerLotes(() => Promise.resolve(rows.slice(0, 10)), {
       batchSize: 500,
       budgetMs: 10_000,
       consume: () => undefined,

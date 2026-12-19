@@ -55,22 +55,22 @@ function sessao(
   let fetches = 0;
 
   const sql: CrawlerSql = {
-    execute: async (text, params = []) => {
+    execute: (text, params = []) => {
       executados.push({ sql: text, params });
 
-      return 0;
+      return Promise.resolve(0);
     },
-    query: async (text) => {
+    query: (text) => {
       fetches += 1;
       if (options.falhaNoFetch === fetches) {
-        throw new Error('staging indisponível');
+        return Promise.reject(new Error('staging indisponível'));
       }
 
       const n = Number(/FETCH FORWARD (\d+)/.exec(text)?.[1] ?? 0);
       const pagina = rows.slice(posicao, posicao + n);
       posicao += pagina.length;
 
-      return pagina;
+      return Promise.resolve(pagina);
     },
   };
 
