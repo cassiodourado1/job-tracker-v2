@@ -103,6 +103,12 @@ export const envSchema = z.object({
   REBASE_JOBS_TOKEN: optionalString,
   /** Chave pessoal da API JobRadar. Vazia: fonte desligada. */
   JOBRADAR_API_KEY: optionalString,
+  /**
+   * Caminho absoluto de um JSON local com vagas da Catho
+   * (`[{title, company, url, location?, description?, postedAt?}]`).
+   * Vazio: só entram as vagas Catho citadas em emails verificados.
+   */
+  CATHO_JOBS_FILE: optionalString,
   IMAP_HOST: optionalString,
   IMAP_PORT: z.coerce.number().int().positive().default(993),
   IMAP_USER: optionalString,

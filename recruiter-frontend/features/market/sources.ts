@@ -33,6 +33,7 @@ const LABELS: Record<string, string> = {
   lever: "Lever",
   ashby: "Ashby",
   "portais-br": "Portais BR",
+  catho: "Catho",
   rebase: "Rebase Jobs",
   "github-velrino": "velrino/jobs",
   jobradar: "JobRadar",

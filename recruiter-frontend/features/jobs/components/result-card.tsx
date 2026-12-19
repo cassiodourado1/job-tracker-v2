@@ -49,6 +49,7 @@ export interface SearchResultItem {
  */
 const SOURCE_LABELS: Record<string, string> = {
   "linkedin-alerts": "alerta LinkedIn",
+  catho: "Catho",
   greenhouse: "Greenhouse",
   ashby: "Ashby",
   lever: "Lever",

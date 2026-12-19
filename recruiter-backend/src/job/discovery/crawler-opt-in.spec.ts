@@ -44,7 +44,15 @@ describe('DISCOVERY_CRAWLER_ENABLED', () => {
   it('"true" liga a fonte antes do alerta do LinkedIn', () => {
     const names = sourceNames({ DISCOVERY_CRAWLER_ENABLED: ' true ' });
 
-    expect(names).toContain('crawler');
-    expect(names.indexOf('crawler')).toBe(names.length - 2);
+    // A ordem relativa é o contrato, não a posição: o crawler vem antes das
+    // fontes de email (Catho, depois LinkedIn), que são as mais pobres.
+    const crawler = names.indexOf('crawler');
+    const catho = names.indexOf('catho');
+    const linkedin = names.indexOf('linkedin-alerts');
+
+    expect(crawler).toBeGreaterThanOrEqual(0);
+    expect(crawler).toBeLessThan(catho);
+    expect(catho).toBeLessThan(linkedin);
+    expect(linkedin).toBe(names.length - 1);
   });
 });

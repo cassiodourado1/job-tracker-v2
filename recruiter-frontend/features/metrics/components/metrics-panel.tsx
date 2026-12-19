@@ -250,6 +250,7 @@ const sourceLabel: Record<string, string> = {
   desconhecido: "desconhecida",
   "linkedin-alerts": "alerta LinkedIn",
   "portais-br": "portais BR",
+  catho: "Catho",
 };
 
 function SourceBars({ items }: { items: { source: string; count: number }[] }) {
