@@ -20,6 +20,7 @@ import { LeverSource } from './sources/lever';
 import { ProgramathorSource } from './sources/programathor';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LinkedInAlertsSource } from './sources/linkedin-alerts';
+import { CathoSource } from './sources/catho';
 import { NerdinSource } from './sources/nerdin';
 import { RemotarSource } from './sources/remotar';
 import { CompanyPagesSource } from './sources/company-pages';
@@ -86,6 +87,7 @@ export class DiscoveryService {
     const watchlist = watchlistFrom(config);
     const rebaseToken = config.get('REBASE_JOBS_TOKEN', { infer: true });
     const jobradarKey = config.get('JOBRADAR_API_KEY', { infer: true });
+    const cathoFile = config.get('CATHO_JOBS_FILE', { infer: true });
     // Opt-in: o tracker precisa funcionar em quem não tem o job-crawler nem o
     // schema `crawler` no banco. Ligada sem a view, a fonte só falharia toda
     // rodada e poluiria `failedSources`.
@@ -140,6 +142,9 @@ export class DiscoveryService {
             ),
           ]
         : []),
+      // Antes do alerta do LinkedIn: as duas são leituras locais de email, e
+      // a do arquivo, quando houver, traz título e empresa.
+      new CathoSource(prisma, cathoFile ?? null),
       // Por último: a ordem do array é prioridade de deduplicação, e o alerta
       // é o registro mais pobre de qualquer vaga que ele compartilhe — não
       // traz descrição. Se a mesma vaga vier do Greenhouse, a versão rica vence.
