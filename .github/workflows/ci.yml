@@ -69,6 +69,15 @@ jobs:
         working-directory: recruiter-backend
         run: npx jest src/job/discovery/sources/crawler-pg.spec.ts --verbose
 
+      # O spec do Prisma fica fora da suíte padrão: o Prisma 7 carrega o
+      # compilador de consultas em WASM por import() dinâmico, e o Jest só
+      # aceita isso com --experimental-vm-modules. Roda aqui, com o service.
+      - name: Backend — contrato crawler x Prisma
+        working-directory: recruiter-backend
+        env:
+          NODE_OPTIONS: --experimental-vm-modules
+        run: npx jest --testPathPatterns=crawler-prisma --testPathIgnorePatterns=/node_modules/ --verbose
+
       - name: Backend — testes
         working-directory: recruiter-backend
         run: npx jest

@@ -22,9 +22,9 @@ import { parseEach, searchTermsFor } from '../provider';
  * API local, não há endpoint de importação nem escrita em tabela do tracker.
  *
  * Colunas esperadas da view (contrato v1):
- *   source_key, external_id, canonical_url, company, title, description,
- *   location, work_model, contract_type, seniority, salary_min, salary_max,
- *   salary_currency, posted_at, status, last_seen_at
+ *   source_key, identity_key, external_id, canonical_url, company, title,
+ *   description, location, work_model, contract_type, seniority, salary_min,
+ *   salary_max, salary_currency, posted_at, status, last_seen_at
  *
  * Filtro, score, dedupe e exclusão do já resolvido são do tracker — esta
  * fonte só entrega `JobSearchResult`, como as demais. A origem de cada vaga
@@ -34,8 +34,10 @@ import { parseEach, searchTermsFor } from '../provider';
  * instrução.
  */
 
+/** Linha da view, nas colunas do contrato. */
 export interface CrawlerJobRow {
-  source_key: string;
+  source_key: string | null;
+  identity_key: string | null;
   external_id: string | null;
   canonical_url: string;
   company: string;
@@ -53,25 +55,53 @@ export interface CrawlerJobRow {
   last_seen_at: Date | string;
 }
 
-/** Executa SQL parametrizado e devolve as linhas. Injetável para teste. */
-export type CrawlerQueryRunner = (
-  sql: string,
-  params: unknown[],
-) => Promise<unknown[]>;
-
-export interface CrawlerSourceOptions {
-  /** Teto de linhas por rodada. Medir antes de subir: limite corta antes do filtro do tracker. */
-  limit?: number;
-  /** Janela de frescor por `last_seen_at`, em dias. */
-  windowDays?: number;
+/**
+ * O que a leitura precisa de um banco: executar comando e consultar linhas,
+ * com parâmetros. Injetável: no tracker é o Prisma dentro de uma transação;
+ * no teste de unidade, uma simulação do cursor.
+ */
+export interface CrawlerSql {
+  execute(sql: string, params?: unknown[]): Promise<unknown>;
+  query(sql: string, params?: unknown[]): Promise<unknown[]>;
 }
 
-const DEFAULT_LIMIT = 500;
+/**
+ * Abre UMA sessão de leitura e entrega a ela o `CrawlerSql`. A rodada inteira
+ * roda dentro dela: no Postgres real, é uma transação `REPEATABLE READ`, então
+ * o cursor e todos os seus lotes veem o mesmo snapshot do acervo.
+ */
+export type CrawlerScanRunner = <T>(
+  work: (sql: CrawlerSql) => Promise<T>,
+) => Promise<T>;
+
+export interface CrawlerSourceOptions {
+  /**
+   * Tamanho do lote: linhas por `FETCH`. Não é teto. A leitura percorre todos
+   * os candidatos, lote a lote, e a ordenação global continua sendo do tracker.
+   */
+  batchSize?: number;
+  /** Janela de frescor por `last_seen_at`, em dias. */
+  windowDays?: number;
+  /**
+   * Orçamento total da leitura, em ms. Cada consulta já tem `statement_timeout`;
+   * este teto cobre o conjunto, para uma staging lenta falhar de forma
+   * explícita em vez de segurar a rodada inteira.
+   */
+  budgetMs?: number;
+}
+
+const DEFAULT_BATCH_SIZE = 500;
 const DEFAULT_WINDOW_DAYS = 30;
+const DEFAULT_BUDGET_MS = 30_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Nome do cursor da rodada. Uma rodada por transação, então não colide. */
+const CURSOR = 'crawler_leitura';
 
 /** Colunas da view, na ordem do contrato. Nunca `SELECT *`: drift vira erro visível, não dado torto. */
 const COLUMNS = [
   'source_key',
+  'identity_key',
   'external_id',
   'canonical_url',
   'company',
@@ -89,100 +119,178 @@ const COLUMNS = [
   'last_seen_at',
 ].join(', ');
 
+/**
+ * A consulta da rodada. Os dados de fora entram como PARÂMETROS do próprio
+ * `DECLARE` ($1 = corte de data, $2 = padrões ILIKE em JSON): o driver pg e o
+ * Prisma aceitam parâmetro em `DECLARE`, então não há tabela temporária, DDL
+ * nem insert por termo em cada busca.
+ *
+ * Ordena UMA vez por rodada, no `DECLARE`. Cada `FETCH` só devolve o próximo
+ * pedaço dessa ordenação: não há varredura nem sort por lote, e não há
+ * cursor de chave para manter. Ordem: mais recente primeiro. Empates não
+ * importam, porque o cursor é um só e não reordena.
+ */
+export const SELECT_LEITURA = `
+SELECT ${COLUMNS}
+FROM crawler.v1_jobs AS v
+WHERE v.status = 'active'
+  AND v.last_seen_at >= $1::timestamptz
+  AND (
+    jsonb_array_length($2::jsonb) = 0
+    OR EXISTS (
+      SELECT 1 FROM jsonb_array_elements_text($2::jsonb) AS t(padrao)
+      WHERE v.title ILIKE t.padrao
+         OR v.company ILIKE t.padrao
+         OR v.description ILIKE t.padrao
+         OR v.location ILIKE t.padrao
+    )
+  )
+ORDER BY v.last_seen_at DESC, v.canonical_url ASC`;
+
 export class CrawlerSource implements DiscoverySource {
   readonly name = 'crawler';
 
-  /** Leitura local pelo túnel: 5 s é quebra, não lentidão. */
-  readonly deadlineMs = 5_000;
+  /**
+   * Prazo que a busca dá à fonte inteira, lotes somados. Passa do padrão de
+   * 15 s porque o acervo é percorrido por completo; a leitura também confere
+   * este mesmo orçamento entre um lote e o seguinte, então não continua
+   * consultando depois que a rodada desistiu.
+   */
+  readonly deadlineMs: number;
 
   private readonly logger = new Logger(CrawlerSource.name);
-  private readonly limit: number;
+  private readonly batchSize: number;
   private readonly windowDays: number;
 
   constructor(
-    private readonly runQuery: CrawlerQueryRunner,
+    private readonly scan: CrawlerScanRunner,
     options: CrawlerSourceOptions = {},
   ) {
-    this.limit = positiveInt(options.limit, DEFAULT_LIMIT);
+    this.batchSize = positiveInt(options.batchSize, DEFAULT_BATCH_SIZE);
     this.windowDays = positiveInt(options.windowDays, DEFAULT_WINDOW_DAYS);
+    this.deadlineMs = positiveInt(options.budgetMs, DEFAULT_BUDGET_MS);
   }
 
   async fetch(query: DiscoveryQuery): Promise<JobSearchResult[]> {
-    const { sql, params } = buildCrawlerQuery(
-      searchTermsFor(query),
-      this.windowDays,
-      this.limit,
-    );
+    const terms = searchTermsFor(query);
+    const cutoff = new Date(Date.now() - this.windowDays * DAY_MS);
 
-    // Falha aqui sobe: `collect()` põe 'crawler' em `failedSources` e as
-    // demais fontes seguem. Engolir o erro mostraria cobertura completa
-    // quando a staging nem foi lida.
-    const rows = (await this.runQuery(sql, params)) as CrawlerJobRow[];
+    const items: JobSearchResult[] = [];
+    let dropped = 0;
 
-    const { ok, dropped } = parseEach(rows, (row) =>
-      toResult(row as CrawlerJobRow),
-    );
+    // Falha de qualquer lote sobe e derruba a fonte: `collect()` põe 'crawler'
+    // em `failedSources`. Entregar só os lotes que chegaram seria mostrar um
+    // acervo parcial como se fosse completo.
+    const scanned = await this.scan(async (sql) => {
+      await abrirLeitura(sql, terms, cutoff);
+
+      return percorrerLotes(() => proximoLote(sql, this.batchSize), {
+        batchSize: this.batchSize,
+        budgetMs: this.deadlineMs,
+        consume: (page) => {
+          // O lote vira vagas e sai de cena: as linhas brutas não ficam
+          // acumuladas, só o que for `JobSearchResult` válido.
+          const parsed = parseEach(page, (row) =>
+            toResult(row as CrawlerJobRow),
+          );
+
+          dropped += parsed.dropped;
+          for (const job of parsed.ok) {
+            items.push(job);
+          }
+        },
+      });
+    });
 
     if (dropped > 0) {
       this.logger.warn(
-        `crawler: ${dropped} de ${rows.length} linhas da staging descartadas (URL inválida ou formato fora do contrato)`,
+        `crawler: ${dropped} de ${scanned.rows} linhas da staging descartadas (URL inválida ou formato fora do contrato)`,
       );
     }
 
-    if (rows.length >= this.limit) {
-      this.logger.warn(
-        `crawler: leitura bateu no limite de ${this.limit} linhas — vagas relevantes podem ter ficado fora antes do filtro; considere subir DISCOVERY_CRAWLER_LIMIT`,
-      );
-    }
+    this.logger.log(
+      `crawler: ${items.length} vagas lidas em ${scanned.batches} lotes de até ${this.batchSize} linhas`,
+    );
 
-    return ok;
+    return items;
   }
 }
 
 /**
- * SQL da leitura, parametrizado de ponta a ponta: termo de busca é texto do
- * usuário e descrição é texto de terceiro — nenhum dos dois entra na string.
- *
- * O filtro por termo roda NO BANCO (`ILIKE` em título/empresa/descrição/
- * local), não em memória: a staging pode ter milhares de linhas e a rodada
- * tem prazo. `ORDER BY last_seen_at DESC` + `LIMIT` mantém a leitura
- * limitada e determinística (desempate pela URL).
+ * Declara o cursor da rodada com o corte e os padrões como parâmetros. A
+ * ordenação acontece aqui, uma vez. Nada de fora vai para a string do comando.
  */
-export function buildCrawlerQuery(
+export async function abrirLeitura(
+  sql: CrawlerSql,
   terms: string[],
-  windowDays: number,
-  limit: number,
-): { sql: string; params: unknown[] } {
-  const params: unknown[] = [windowDays];
-  const conditions = [
-    `status = 'active'`,
-    `last_seen_at >= now() - ($1::int * interval '1 day')`,
-  ];
+  cutoff: Date,
+): Promise<void> {
+  await sql.execute(
+    `DECLARE ${CURSOR} NO SCROLL CURSOR FOR ${SELECT_LEITURA}`,
+    [cutoff.toISOString(), JSON.stringify(padroesDeBusca(terms))],
+  );
+}
 
-  const cleanTerms = terms.map((term) => term.trim()).filter(Boolean);
+/** Próximo lote do cursor. Vazio quando o acervo acabou. */
+export function proximoLote(
+  sql: CrawlerSql,
+  size: number,
+): Promise<CrawlerJobRow[]> {
+  // Inteiro validado antes de entrar no comando: `FETCH` não aceita parâmetro.
+  const n = positiveInt(size, DEFAULT_BATCH_SIZE);
 
-  if (cleanTerms.length > 0) {
-    const perTerm = cleanTerms.map((term) => {
-      params.push(`%${escapeLike(term)}%`);
-      const placeholder = `$${params.length}`;
+  return sql.query(`FETCH FORWARD ${n} FROM ${CURSOR}`) as Promise<
+    CrawlerJobRow[]
+  >;
+}
 
-      return `(title ILIKE ${placeholder} OR company ILIKE ${placeholder} OR description ILIKE ${placeholder} OR location ILIKE ${placeholder})`;
-    });
+export interface PercorrerOptions {
+  batchSize: number;
+  budgetMs: number;
+  consume: (rows: CrawlerJobRow[]) => void;
+  /** Relógio injetável para teste do orçamento. */
+  now?: () => number;
+}
 
-    conditions.push(`(${perTerm.join(' OR ')})`);
+/**
+ * Consome o cursor lote a lote até o fim. O fim é o lote menor que o tamanho
+ * pedido. Um lote cheio seguido de um vazio é uma consulta a mais, nunca erro.
+ */
+export async function percorrerLotes(
+  proximo: () => Promise<CrawlerJobRow[]>,
+  options: PercorrerOptions,
+): Promise<{ batches: number; rows: number }> {
+  const now = options.now ?? Date.now;
+  const started = now();
+  let rows = 0;
+
+  for (let batches = 1; ; batches += 1) {
+    if (now() - started > options.budgetMs) {
+      throw new Error(
+        `prazo de ${options.budgetMs}ms estourado na leitura da staging, no lote ${batches}`,
+      );
+    }
+
+    const page = await proximo();
+
+    rows += page.length;
+    options.consume(page);
+
+    if (page.length < options.batchSize) {
+      return { batches, rows };
+    }
   }
+}
 
-  params.push(limit);
-
-  const sql = [
-    `SELECT ${COLUMNS}`,
-    `FROM crawler.v1_jobs`,
-    `WHERE ${conditions.join(' AND ')}`,
-    `ORDER BY last_seen_at DESC, canonical_url ASC`,
-    `LIMIT $${params.length}`,
-  ].join('\n');
-
-  return { sql, params };
+/**
+ * Padrões ILIKE para os termos, já escapados. Termo digitado vai como parâmetro,
+ * nunca na string da consulta; `%` e `_` digitados são texto, não curinga.
+ */
+export function padroesDeBusca(terms: string[]): string[] {
+  return terms
+    .map((term) => term.trim())
+    .filter(Boolean)
+    .map((term) => `%${escapeLike(term)}%`);
 }
 
 /** `%` e `_` digitados na busca são texto, não curinga. */
@@ -209,6 +317,7 @@ function toResult(row: CrawlerJobRow): JobSearchResult | null {
     title: row.title.trim(),
     url,
     source: `crawler-${sourceKey(row.source_key)}`,
+    // Inteira: descrição é usada por detalhes e pelo stack; nada é cortado.
     description: row.description?.trim() ? row.description : null,
     // Vocabulário fechado, como nas outras fontes: a tag não é escolhida por
     // quem publica. Título + descrição, nunca o nome da empresa.
@@ -278,35 +387,49 @@ function positiveInt(value: number | undefined, fallback: number): number {
 }
 
 /**
- * Runner sobre o Prisma existente: mesma conexão do tracker, pelo túnel SSH
- * já configurado — nenhuma credencial nova, nenhuma rede nova.
+ * Sessão de leitura sobre o Prisma existente: mesma conexão do tracker, pelo
+ * túnel SSH já configurado; nenhuma credencial nova, nenhuma rede nova.
  *
- * Transação de uma consulta só para o `SET LOCAL statement_timeout` valer
- * nesta leitura e em nenhuma outra: staging travada não segura a rodada nem
- * o pool. O timeout é inteiro validado antes de entrar na string; os dados
- * da consulta vão sempre como parâmetros.
+ * UMA transação `REPEATABLE READ` por rodada: o cursor e os lotes dela veem o
+ * mesmo snapshot, mesmo que a staging seja atualizada no meio da leitura.
+ * `SET LOCAL statement_timeout` vale para cada comando da transação e para
+ * nenhum outro. Staging travada não segura o pool além do
+ * `transactionTimeoutMs`, que aborta a rodada com erro explícito.
  */
-export function prismaCrawlerRunner(
+export function prismaCrawlerScan(
   prisma: {
     $transaction: <T>(
       fn: (tx: {
-        $executeRawUnsafe: (sql: string) => Promise<number>;
+        $executeRawUnsafe: (
+          sql: string,
+          ...params: unknown[]
+        ) => Promise<number>;
         $queryRawUnsafe: (
           sql: string,
           ...params: unknown[]
         ) => Promise<unknown[]>;
       }) => Promise<T>,
+      options?: { isolationLevel?: 'RepeatableRead'; timeout?: number },
     ) => Promise<T>;
   },
-  timeoutMs = 4_000,
-): CrawlerQueryRunner {
+  statementTimeoutMs = 4_000,
+  transactionTimeoutMs = DEFAULT_BUDGET_MS + 5_000,
+): CrawlerScanRunner {
   const timeout =
-    Number.isInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : 4_000;
+    Number.isInteger(statementTimeoutMs) && statementTimeoutMs > 0
+      ? statementTimeoutMs
+      : 4_000;
 
-  return (sql, params) =>
-    prisma.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = ${timeout}`);
+  return (work) =>
+    prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = ${timeout}`);
 
-      return tx.$queryRawUnsafe(sql, ...params);
-    });
+        return work({
+          execute: (sql, params = []) => tx.$executeRawUnsafe(sql, ...params),
+          query: (sql, params = []) => tx.$queryRawUnsafe(sql, ...params),
+        });
+      },
+      { isolationLevel: 'RepeatableRead', timeout: transactionTimeoutMs },
+    );
 }

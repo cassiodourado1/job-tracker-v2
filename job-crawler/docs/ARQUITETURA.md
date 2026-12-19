@@ -91,7 +91,7 @@ Migrations `001_init.sql` + `002_v1_ajustes.sql`, idempotentes via `job-crawler 
 No `job-tracker-v2` (NestJS), no mesmo repo e na mesma PR que esta pasta.
 
 - `DiscoverySource` nome `crawler`, deadline 5 s, antes de `linkedin-alerts`, origem `crawler-<source_key>`.
-- SQL parametrizado sobre `v1_jobs`: `status='active'`, janela 30 dias, `ILIKE` termo/perfil, `ORDER BY last_seen_at DESC`, `LIMIT` configurável (`DISCOVERY_CRAWLER_LIMIT/WINDOW_DAYS/TIMEOUT_MS`), `statement_timeout`. Falha vira `failedSources`, não derruba outras fontes.
+- SQL parametrizado sobre `v1_jobs`: `status='active'`, janela 30 dias, `ILIKE` termo/perfil, percorrido em lotes de `DISCOVERY_CRAWLER_LIMIT` linhas por cursor de keyset `(last_seen_at DESC, source_key, identity_key)`, sem `OFFSET`; cada lote tem `statement_timeout` (`DISCOVERY_CRAWLER_TIMEOUT_MS`) e a fonte inteira tem orçamento de 30 s. Falha de qualquer lote vira `failedSources` (sem resultado parcial), não derruba outras fontes. Descrição guardada em até 4.000 caracteres; o `stack` sai do texto completo.
 - `canonicalJobUrl` preserva parâmetros de identidade (`id`, `vaga_id`…) em site próprio.
 - Testar local: túnel SSH para o banco em terminal próprio, subir backend (`npm run dev:worker` — matar processo antigo na 3333 se `EADDRINUSE`), front em `127.0.0.1:3000`, rodar descoberta e filtrar origem `crawler-`.
 - Ressalva do tracker: mesma empresa+título agrupa num card; descartar esconde variantes.

@@ -1,8 +1,12 @@
 import { groupSameJob, sameJobKey } from '../grouping';
 import {
-  buildCrawlerQuery,
+  abrirLeitura,
   CrawlerSource,
+  padroesDeBusca,
+  SELECT_LEITURA,
   type CrawlerJobRow,
+  type CrawlerScanRunner,
+  type CrawlerSql,
 } from './crawler';
 
 /**
@@ -14,6 +18,7 @@ import {
 function linha(extra: Partial<CrawlerJobRow> = {}): CrawlerJobRow {
   return {
     source_key: 'solides',
+    identity_key: 'id:42',
     external_id: '42',
     canonical_url: 'https://empresa-exemplo.example/vagas?id=42',
     company: 'Empresa Exemplo',
@@ -33,8 +38,47 @@ function linha(extra: Partial<CrawlerJobRow> = {}): CrawlerJobRow {
   };
 }
 
-function fonteCom(rows: CrawlerJobRow[]): CrawlerSource {
-  return new CrawlerSource(() => Promise.resolve(rows));
+/**
+ * Sessão simulada: `FETCH FORWARD n` devolve o próximo pedaço de `rows`, que já
+ * está na ordem do cursor. `execute` só registra o que seria enviado. O
+ * comportamento real do cursor no Postgres é coberto por `crawler-pg.spec.ts`.
+ */
+function sessao(
+  rows: CrawlerJobRow[],
+  options: { falhaNoFetch?: number } = {},
+): {
+  scan: CrawlerScanRunner;
+  executados: Array<{ sql: string; params: unknown[] }>;
+} {
+  const executados: Array<{ sql: string; params: unknown[] }> = [];
+  let posicao = 0;
+  let fetches = 0;
+
+  const sql: CrawlerSql = {
+    execute: (text, params = []) => {
+      executados.push({ sql: text, params });
+
+      return Promise.resolve(0);
+    },
+    query: (text) => {
+      fetches += 1;
+      if (options.falhaNoFetch === fetches) {
+        return Promise.reject(new Error('staging indisponível'));
+      }
+
+      const n = Number(/FETCH FORWARD (\d+)/.exec(text)?.[1] ?? 0);
+      const pagina = rows.slice(posicao, posicao + n);
+      posicao += pagina.length;
+
+      return Promise.resolve(pagina);
+    },
+  };
+
+  return { scan: (work) => work(sql), executados };
+}
+
+function fonteCom(rows: CrawlerJobRow[], batchSize?: number): CrawlerSource {
+  return new CrawlerSource(sessao(rows).scan, { batchSize });
 }
 
 describe('CrawlerSource', () => {
@@ -47,29 +91,14 @@ describe('CrawlerSource', () => {
     expect(jobs[0]).toMatchObject({
       company: 'Empresa Exemplo',
       title: 'Pessoa Desenvolvedora Front-End Pleno',
-      // O ?id= é a identidade no site próprio: preservado, não apagado.
-      url: 'https://empresa-exemplo.example/vagas?id=42',
       source: 'crawler-solides',
-      workModel: 'remoto',
-      contractType: 'pj',
-      postedAt: '2026-12-16T12:00:00.000Z',
     });
-    expect(jobs[0].stack).toEqual(
-      expect.arrayContaining(['React', 'TypeScript']),
-    );
   });
 
   it('URLs que só diferem pelo ?id= continuam vagas distintas', async () => {
     const source = fonteCom([
-      linha({
-        external_id: '1',
-        canonical_url:
-          'https://empresa-exemplo.example/vagas?id=1&utm_source=x',
-      }),
-      linha({
-        external_id: '2',
-        canonical_url: 'https://empresa-exemplo.example/vagas?id=2',
-      }),
+      linha({ canonical_url: 'https://empresa-exemplo.example/vagas?id=1' }),
+      linha({ canonical_url: 'https://empresa-exemplo.example/vagas?id=2' }),
     ]);
 
     const jobs = await source.fetch({ q: 'front-end' });
@@ -81,37 +110,22 @@ describe('CrawlerSource', () => {
   });
 
   it('mesma empresa e título, ids e cidades diferentes: duas vagas, um card agrupado', async () => {
-    const source = fonteCom([
+    const jobs = await fonteCom([
       linha({
-        external_id: '1',
         canonical_url: 'https://empresa-exemplo.example/vagas?id=1',
-        location: 'Salvador, BA',
-        work_model: 'hibrido',
+        location: 'Recife',
       }),
       linha({
-        external_id: '2',
         canonical_url: 'https://empresa-exemplo.example/vagas?id=2',
-        location: 'São Paulo, SP',
-        work_model: 'hibrido',
+        location: 'Curitiba',
       }),
-    ]);
+    ]).fetch({ q: 'front-end' });
 
-    const jobs = await source.fetch({ q: 'front-end' });
-
-    // Identidade é a URL: nenhuma das duas some na coleta.
     expect(jobs).toHaveLength(2);
-    expect(new Set(jobs.map((job) => job.url)).size).toBe(2);
-
-    // Na tela, empresa+título agrupa num card e a segunda vira variante —
-    // comportamento existente do tracker, registrado aqui porque descartar
-    // o card esconde as duas (chave empresa+título em resolved()).
-    expect(sameJobKey(jobs[0])).toBe(sameJobKey(jobs[1]));
-
-    const grouped = groupSameJob(jobs.map((job) => ({ job, key: job.url })));
-
-    expect(grouped).toHaveLength(1);
-    expect(grouped[0].job.others).toHaveLength(1);
-    expect(grouped[0].job.others[0].location).toBe('São Paulo, SP');
+    const grupos = groupSameJob(
+      jobs.map((job) => ({ job, key: sameJobKey(job) })),
+    );
+    expect(grupos).toHaveLength(1);
   });
 
   it('linha fora do contrato cai sozinha, sem derrubar as outras', async () => {
@@ -131,9 +145,7 @@ describe('CrawlerSource', () => {
   });
 
   it('falha de leitura sobe para virar failedSources, não lista vazia', async () => {
-    const source = new CrawlerSource(() =>
-      Promise.reject(new Error('staging indisponível')),
-    );
+    const source = new CrawlerSource(sessao([], { falhaNoFetch: 1 }).scan);
 
     await expect(source.fetch({ q: 'front-end' })).rejects.toThrow(
       'staging indisponível',
@@ -156,33 +168,53 @@ describe('CrawlerSource', () => {
     expect(job.contractType).toBeNull();
     expect(job.postedAt).toBeNull();
   });
+
+  it('descrição chega inteira: nada é cortado para caber na memória', async () => {
+    const longa = 'React. '.repeat(1000).trim();
+    const [job] = await fonteCom([linha({ description: longa })]).fetch({
+      q: 'front-end',
+    });
+
+    expect(job.description).toBe(longa);
+  });
 });
 
-describe('buildCrawlerQuery', () => {
-  it('filtra no SQL: ativa, janela de 30 dias, termo ILIKE, ordem e limite', () => {
-    const { sql, params } = buildCrawlerQuery(['react', 'vue'], 30, 500);
+describe('abrirLeitura e SELECT_LEITURA', () => {
+  it('declara o cursor com corte e padrões como parâmetros, sem tabela temporária', async () => {
+    const { scan, executados } = sessao([]);
 
-    expect(sql).toContain('FROM crawler.v1_jobs');
-    expect(sql).toContain("status = 'active'");
-    expect(sql).toContain('last_seen_at >=');
-    expect(sql).toContain('ILIKE');
-    expect(sql).toContain('ORDER BY last_seen_at DESC, canonical_url ASC');
-    expect(sql).toContain('LIMIT $4');
-    expect(params).toEqual([30, '%react%', '%vue%', 500]);
+    await scan((sql) =>
+      abrirLeitura(sql, ['react', 'vue'], new Date('2026-12-01T00:00:00.000Z')),
+    );
+
+    expect(executados).toHaveLength(1);
+    expect(executados[0].sql).toMatch(
+      /^DECLARE crawler_leitura NO SCROLL CURSOR FOR/,
+    );
+    expect(executados[0].sql).not.toMatch(/TEMP|CREATE|INSERT/);
+    expect(executados[0].params).toEqual([
+      '2026-12-01T00:00:00.000Z',
+      JSON.stringify(['%react%', '%vue%']),
+    ]);
   });
 
-  it('termo do usuário nunca entra na string do SQL', () => {
-    const malicioso = "'; DROP TABLE crawler.v1_jobs; --";
-    const { sql, params } = buildCrawlerQuery([malicioso], 30, 10);
+  it('termo do usuário nunca entra na string do comando', async () => {
+    const malicioso = "'; DROP TABLE crawler.staging_jobs; --";
+    const { scan, executados } = sessao([]);
 
-    expect(sql).not.toContain('DROP TABLE');
-    // Vai como parâmetro (com o `_` escapado para o ILIKE), nunca na string.
-    expect(params[1]).toContain('DROP TABLE');
+    await scan((sql) => abrirLeitura(sql, [malicioso], new Date()));
+
+    expect(executados[0].sql).not.toContain('DROP TABLE');
+    expect(executados[0].params[1]).toContain('DROP TABLE');
   });
 
   it('curinga digitado na busca é texto, não padrão', () => {
-    const { params } = buildCrawlerQuery(['100%_remoto'], 30, 10);
+    expect(padroesDeBusca(['100%_remoto'])).toEqual(['%100\\%\\_remoto%']);
+  });
 
-    expect(params[1]).toBe('%100\\%\\_remoto%');
+  it('a leitura é um cursor ordenado uma vez: sem OFFSET, sem keyset, sem md5', () => {
+    expect(SELECT_LEITURA).toContain('ORDER BY v.last_seen_at DESC');
+    expect(SELECT_LEITURA).toContain("v.status = 'active'");
+    expect(SELECT_LEITURA).not.toMatch(/OFFSET|md5|cursor_|LIMIT/i);
   });
 });

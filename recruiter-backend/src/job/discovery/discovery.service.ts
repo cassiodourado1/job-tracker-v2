@@ -31,7 +31,7 @@ import { TessaSource } from './sources/tessa';
 import { VibeCodersSource } from './sources/vibecoders';
 import { SmartRecruitersSource } from './sources/smartrecruiters';
 import { GetOnBoardSource } from './sources/getonbrd';
-import { CrawlerSource, prismaCrawlerRunner } from './sources/crawler';
+import { CrawlerSource, prismaCrawlerScan } from './sources/crawler';
 import { RemoteOkSource, RemotiveSource } from './sources/remote-boards';
 import { matchesDrilldown } from '../dashboard';
 import { matches, matchesTerm } from './filters';
@@ -61,6 +61,14 @@ const BATCH_SIZE = 40;
 
 /** Vagas mudam em dias, não em minutos. */
 const CACHE_TTL_MS = 15 * 60 * 1000;
+
+/**
+ * Teto do cache em memória, por entradas e por vagas. Sem teto, cada termo
+ * pesquisado fica para sempre e o acervo de cada um vive no processo. Quando
+ * estoura, sai primeiro a entrada mais antiga; a próxima busca só recalcula.
+ */
+const CACHE_MAX_ENTRIES = 8;
+const CACHE_MAX_ITEMS = 40_000;
 
 /** Uma fonte lenta não pode segurar o lote inteiro. */
 const SOURCE_DEADLINE_MS = 15_000;
@@ -127,12 +135,15 @@ export class DiscoveryService {
       ...(crawlerEnabled
         ? [
             new CrawlerSource(
-              prismaCrawlerRunner(
+              prismaCrawlerScan(
                 prisma,
                 config.get('DISCOVERY_CRAWLER_TIMEOUT_MS', { infer: true }),
               ),
               {
-                limit: config.get('DISCOVERY_CRAWLER_LIMIT', { infer: true }),
+                // Tamanho de lote, não teto: a leitura percorre o acervo todo.
+                batchSize: config.get('DISCOVERY_CRAWLER_LIMIT', {
+                  infer: true,
+                }),
                 windowDays: config.get('DISCOVERY_CRAWLER_WINDOW_DAYS', {
                   infer: true,
                 }),
@@ -320,9 +331,41 @@ export class DiscoveryService {
 
     const fetchMs = Date.now() - started;
 
-    this.cache.set(key, { at: Date.now(), items, failed });
+    this.remember(key, { at: Date.now(), items, failed });
 
     return { items, failed, fetchMs };
+  }
+
+  /**
+   * Guarda a entrada como a mais recente (Map guarda a ordem de inserção) e
+   * despeja o que venceu o TTL ou passou do teto de entradas e de vagas.
+   */
+  private remember(key: string, entry: CacheEntry): void {
+    this.cache.delete(key);
+    this.cache.set(key, entry);
+
+    const now = Date.now();
+
+    for (const [old, cached] of this.cache) {
+      if (now - cached.at >= CACHE_TTL_MS) {
+        this.cache.delete(old);
+      }
+    }
+
+    let items = 0;
+
+    for (const cached of this.cache.values()) {
+      items += cached.items.length;
+    }
+
+    for (const [old, cached] of this.cache) {
+      if (this.cache.size <= CACHE_MAX_ENTRIES && items <= CACHE_MAX_ITEMS) {
+        break;
+      }
+
+      this.cache.delete(old);
+      items -= cached.items.length;
+    }
   }
 }
 

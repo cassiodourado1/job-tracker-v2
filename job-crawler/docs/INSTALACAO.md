@@ -204,8 +204,9 @@ puxa é o tracker, pelo mesmo banco/túnel que ele já usa.
 No `job-tracker-v2`, a fonte `CrawlerSource` (NestJS,
 `DiscoverySource` nome `crawler`) consulta a view com SQL
 parametrizado: `status='active'`, janela de 30 dias por
-`last_seen_at`, filtro por termo/perfil, `LIMIT` configurável
-(`DISCOVERY_CRAWLER_LIMIT`, `DISCOVERY_CRAWLER_WINDOW_DAYS`,
+`last_seen_at`, filtro por termo/perfil, percorrido em lotes por cursor de
+keyset (`DISCOVERY_CRAWLER_LIMIT` é o tamanho do lote, não um teto;
+`DISCOVERY_CRAWLER_WINDOW_DAYS`,
 `DISCOVERY_CRAWLER_TIMEOUT_MS` no `.env` do tracker). Origem exibida:
 `crawler-<source_key>`. Falha de leitura vira `failedSources` e não
 derruba as demais fontes. Detalhes em

@@ -1,18 +1,17 @@
-import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { Client } from 'pg';
-import { CrawlerSource } from './crawler';
+import { CrawlerSource, type CrawlerScanRunner } from './crawler';
+import {
+  criarBancoDeTeste,
+  sqlDoPg,
+  VOLUME_MAX,
+  type BancoDeTeste,
+} from './crawler-pg-fixtures';
 
 /**
- * Contrato backend x job-crawler contra Postgres de verdade.
- *
- * O teste de unidade (`crawler.spec.ts`) usa linhas falsas: se a view
- * `crawler.v1_jobs` mudar de coluna/tipo, ou a query daqui driftar dela,
- * ele continua verde e quem quebra é a rodada de descoberta. Aqui as
- * migrations reais do `job-crawler/` sobem num banco descartável, linhas
- * SINTÉTICAS (empresa-exemplo, exemplo.example — o repositório é público)
- * entram na staging e a leitura roda pelo mesmo SQL de produção.
+ * Contrato backend x job-crawler contra Postgres de verdade, pelo mesmo SQL
+ * de produção (cursor + temporárias), com sessão REPEATABLE READ igual à do
+ * tracker. O teste de unidade usa linhas falsas; este mostra que a consulta
+ * real pagina sem perda nem repetição.
  *
  * Roda só com `CRAWLER_TEST_DATABASE_URL` (usuário que pode criar banco:
  * o service da CI ou um Postgres local descartável — nunca produção).
@@ -31,33 +30,12 @@ if (!adminUrl && process.env.CI) {
 const describePg = adminUrl ? describe : describe.skip;
 
 describePg('CrawlerSource x crawler.v1_jobs (Postgres real)', () => {
-  let admin: Client;
+  let banco: BancoDeTeste;
   let client: Client;
-  let dbName: string;
 
   beforeAll(async () => {
-    dbName = `crawler_contrato_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-    admin = new Client({ connectionString: adminUrl });
-    await admin.connect();
-    await admin.query(`CREATE DATABASE "${dbName}"`);
-
-    const url = new URL(adminUrl as string);
-    url.pathname = `/${dbName}`;
-    client = new Client({ connectionString: url.toString() });
-    await client.connect();
-
-    // Migrations reais do crawler, na ordem — é o schema que a produção
-    // aplica na VM, não uma cópia mantida à mão neste teste.
-    const migrationsDir = join(
-      __dirname,
-      '../../../../../job-crawler/migrations',
-    );
-    const files = readdirSync(migrationsDir)
-      .filter((name) => name.endsWith('.sql'))
-      .sort();
-    for (const file of files) {
-      await client.query(readFileSync(join(migrationsDir, file), 'utf8'));
-    }
+    banco = await criarBancoDeTeste(adminUrl as string);
+    client = banco.client;
 
     const insert = `
       INSERT INTO crawler.staging_jobs (
@@ -124,21 +102,34 @@ describePg('CrawlerSource x crawler.v1_jobs (Postgres real)', () => {
         age,
       ]);
     }
-  }, 30_000);
+  }, 120_000);
 
   afterAll(async () => {
-    await client?.end();
-    if (admin) {
-      await admin.query(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`);
-      await admin.end();
-    }
+    await banco?.drop();
   }, 30_000);
 
-  function source(): CrawlerSource {
-    return new CrawlerSource(async (sql, params) => {
-      const result = await client.query(sql, params);
-      return result.rows as unknown[];
-    });
+  /** Sessão igual à de produção: uma transação REPEATABLE READ por rodada. */
+  function scanner(
+    onQuery?: (sql: string) => Promise<void> | void,
+  ): CrawlerScanRunner {
+    return async (work) => {
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+      try {
+        const result = await work(sqlDoPg(client, onQuery));
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      }
+    };
+  }
+
+  function source(
+    batchSize?: number,
+    onQuery?: (sql: string) => Promise<void> | void,
+  ) {
+    return new CrawlerSource(scanner(onQuery), { batchSize });
   }
 
   it('lê a view real e entrega só ativa, recente e do termo buscado', async () => {
@@ -157,6 +148,8 @@ describePg('CrawlerSource x crawler.v1_jobs (Postgres real)', () => {
       salaryCurrency: 'BRL',
     });
     expect(jobs[0].postedAt).not.toBeNull();
+    // Descrição inteira: nada cortado na leitura.
+    expect(jobs[0].description).toBe('React e TypeScript, 100% remoto.');
   });
 
   it('% digitado na busca é texto literal, não curinga do ILIKE', async () => {
@@ -166,4 +159,73 @@ describePg('CrawlerSource x crawler.v1_jobs (Postgres real)', () => {
       'https://empresa-exemplo.example/vagas?id=1',
     ]);
   });
+
+  it('percorre o acervo em lotes de 501 e 2001 sem perda nem repetição', async () => {
+    for (const batchSize of [501, 2001]) {
+      const jobs = await source(batchSize).fetch({ q: 'volume' });
+      const urls = jobs.map((job) => job.url);
+
+      expect(urls).toHaveLength(VOLUME_MAX);
+      expect(new Set(urls).size).toBe(VOLUME_MAX);
+    }
+  }, 120_000);
+
+  it('10001 vagas com lote de 500 entregam o mesmo conjunto que um lote único', async () => {
+    const batched = await source(500).fetch({ q: 'volume' });
+    const single = await source(100_000).fetch({ q: 'volume' });
+    const key = (job: { url: string; title: string }) =>
+      `${job.url}|${job.title}`;
+
+    expect(batched).toHaveLength(VOLUME_MAX);
+    expect(batched.map(key).sort()).toEqual(single.map(key).sort());
+  }, 120_000);
+
+  it('linhas legadas com mesma fonte, chave e instante: as quatro entram', async () => {
+    const jobs = await source(1).fetch({ q: 'legado' });
+
+    expect(jobs.map((job) => job.url).sort()).toEqual([
+      'https://legado.example/vaga?id=a',
+      'https://legado.example/vaga?id=b',
+      'https://legado.example/vaga?id=c',
+      'https://legado.example/vaga?id=d',
+    ]);
+  });
+
+  it('vaga atualizada por outra conexão entre lotes: lida uma vez, na posição do snapshot', async () => {
+    // Antes do 2º FETCH, outra conexão move para o topo uma vaga ainda não lida.
+    // Com REPEATABLE READ o cursor continua vendo o acervo como estava na abertura.
+    const alvo = 'https://volume.example/vaga?id=1';
+    let fetches = 0;
+
+    const jobs = await source(500, async (sql) => {
+      if (sql.startsWith('FETCH')) {
+        fetches += 1;
+        if (fetches === 2) {
+          await banco.writer.query(
+            `UPDATE crawler.staging_jobs SET last_seen_at = now()
+             WHERE canonical_url = $1`,
+            [alvo],
+          );
+        }
+      }
+    }).fetch({ q: 'volume' });
+
+    const urls = jobs.map((job) => job.url);
+    expect(urls.filter((url) => url === alvo)).toHaveLength(1);
+    expect(urls).toHaveLength(VOLUME_MAX);
+    expect(fetches).toBeGreaterThan(2);
+  }, 120_000);
+
+  it('falha em um lote sobe para a fonte inteira, sem resultado parcial', async () => {
+    let fetches = 0;
+
+    await expect(
+      source(500, () => {
+        fetches += 1;
+        if (fetches === 3) {
+          throw new Error('staging caiu no lote 3');
+        }
+      }).fetch({ q: 'volume' }),
+    ).rejects.toThrow('staging caiu no lote 3');
+  }, 120_000);
 });

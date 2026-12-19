@@ -135,9 +135,8 @@ export const envSchema = z.object({
   DISCOVERY_SMARTRECRUITERS_BOARDS: boardList,
   /**
    * Leitura da staging do job-crawler (`crawler.v1_jobs`, mesmo banco pelo
-   * túnel). Limite e janela são teto de leitura, não filtro de perfil: o
-   * corte acontece antes dos filtros da descoberta, então subir o limite é
-   * a resposta quando o log avisar que ele foi atingido.
+   * túnel). A janela é filtro de frescor; o limite é só o tamanho do lote:
+   * a leitura percorre todos os candidatos, lote a lote, por cursor.
    *
    * Desligada por padrão: só quem roda o job-crawler tem o schema `crawler`.
    * Só a string "true" liga (ver o aviso sobre `z.coerce.boolean()` em
@@ -147,6 +146,7 @@ export const envSchema = z.object({
     (value) => (typeof value === 'string' ? value.trim() === 'true' : value),
     z.boolean().default(false),
   ),
+  // Tamanho do lote (linhas por consulta), não teto de leitura.
   DISCOVERY_CRAWLER_LIMIT: z.coerce
     .number()
     .int()
