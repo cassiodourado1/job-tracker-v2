@@ -385,9 +385,15 @@ class PoliteClient:
                     url, self.max_response_bytes, total)
             partes.append(pedaco)
         bruto = b"".join(partes)
+        encoding = r.encoding or "utf-8"
+        if "charset=" not in (r.headers.get("Content-Type") or "").lower():
+            meta = re.search(rb'charset=["\']?([\w-]+)', bruto[:4096],
+                             re.I)
+            if meta:
+                encoding = meta.group(1).decode("ascii", "replace")
         try:
-            return bruto.decode(r.encoding or "utf-8", errors="replace")
-        except LookupError:  # charset desconhecido no header
+            return bruto.decode(encoding, errors="replace")
+        except LookupError:  # charset desconhecido no header/meta
             return bruto.decode("utf-8", errors="replace")
 
     def _robots_ok(self, url: str) -> bool:
@@ -425,13 +431,16 @@ class PoliteClient:
             self._robots[base] = rp
         return self._robots[base].can_fetch(UA, url)
 
-    def _get_validado(self, url: str, *, robots: bool = False
-                      ) -> tuple[int, str, str]:
-        """GET com validacao SSRF + robots por salto e redirect manual.
+    def _get_validado(self, url: str, *, robots: bool = False,
+                      dados: dict | None = None) -> tuple[int, str, str]:
+        """GET (ou POST de formulario, se dados) com validacao SSRF +
+        robots por salto e redirect manual.
 
         robots=True e so para o proprio robots.txt: pula a consulta ao
         robots (anti-recursao) e nao trata 403/429 como bloqueio, mas
-        passa pela mesma validacao de URL/DNS/redirect.
+        passa pela mesma validacao de URL/DNS/redirect. Redirect
+        301/302/303 apos POST vira GET sem corpo (semantica HTTP);
+        307/308 mantem metodo e dados.
         """
         atual = url
         for salto in range(MAX_REDIRECTS + 1):
@@ -441,7 +450,10 @@ class PoliteClient:
             self._esperar(p.hostname or "")
             proxima: str | None = None
             try:
-                with self._client.stream("GET", atual) as r:
+                metodo = "POST" if dados is not None else "GET"
+                with self._client.stream(
+                        metodo, atual,
+                        data=dados if metodo == "POST" else None) as r:
                     location = (r.headers.get("Location") or "").strip()
                     if r.status_code in _STATUS_REDIRECT and location:
                         if salto == MAX_REDIRECTS:
@@ -456,6 +468,8 @@ class PoliteClient:
                             raise BlockedError(
                                 f"Location malformada recusada: {location!r}"
                             ) from None
+                        if r.status_code in (301, 302, 303):
+                            dados = None
                     elif r.status_code == 403 and not robots:
                         raise BlockedError(f"HTTP 403 em {atual}", "http_403")
                     elif r.status_code in _STATUS_TEMPORARIO and not robots:
@@ -500,6 +514,11 @@ class PoliteClient:
             atual = proxima  # type: ignore[assignment]
         raise AssertionError("inalcancavel: loop de redirect sem retorno")
 
+    def _checar_captcha(self, url: str, texto: str) -> None:
+        baixo = texto.lower()
+        if "captcha" in baixo and ("verifique" in baixo or "verify" in baixo):
+            raise BlockedError(f"captcha detectado em {url}", "captcha")
+
     def get(self, url: str) -> tuple[int, str, str]:
         """Retorna (status, url_final, texto_inteiro).
 
@@ -508,9 +527,19 @@ class PoliteClient:
         (nunca devolve texto truncado).
         """
         status, final, texto = self._get_validado(url)
-        baixo = texto.lower()
-        if "captcha" in baixo and ("verifique" in baixo or "verify" in baixo):
-            raise BlockedError(f"captcha detectado em {url}", "captcha")
+        self._checar_captcha(url, texto)
+        return status, final, texto
+
+    def post_form(self, url: str,
+                  dados: dict) -> tuple[int, str, str]:
+        """POST application/x-www-form-urlencoded com as mesmas
+        protecoes do get (robots, SSRF, delay, 403/429/captcha).
+
+        So para formulario publico de paginacao/busca (ex.: APinfo);
+        nunca login/cadastro. Cookies da sessao persistem no cliente.
+        """
+        status, final, texto = self._get_validado(url, dados=dados)
+        self._checar_captcha(url, texto)
         return status, final, texto
 
     def close(self) -> None:
