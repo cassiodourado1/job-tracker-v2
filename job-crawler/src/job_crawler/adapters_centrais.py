@@ -334,11 +334,22 @@ def parse_github_vagas(payload: list, empresa: str,
         regime = next((_REGIMES_GITHUB[l.lower()] for l in labels
                        if l.lower() in _REGIMES_GITHUB), None)
         local = None
+        companhia = empresa
         prefixo = re.match(r"\[([^\]]+)\]\s*(.*)", titulo)
         if prefixo:
-            local = prefixo.group(1).strip()
-            titulo = prefixo.group(2).strip() or titulo
-        companhia = empresa
+            resto = prefixo.group(2).strip()
+            # velrino/jobs: "[Empresa] Cargo — Brazil / Remote"
+            # frontendbr/backend-br: "[Remoto] Cargo na Empresa"
+            if " \u2014 " in resto:
+                cargo, _, onde = resto.partition(" \u2014 ")
+                companhia = prefixo.group(1).strip()
+                titulo = cargo.strip() or titulo
+                local = onde.strip() or None
+                if local and "remote" in local.lower():
+                    regime = regime or "remoto"
+            else:
+                local = prefixo.group(1).strip()
+                titulo = resto or titulo
         sufixo = re.search(r"\s+na\s+([^|]+?)\s*$", titulo)
         if sufixo:
             companhia = sufixo.group(1).strip()

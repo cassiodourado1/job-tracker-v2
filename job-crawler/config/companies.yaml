@@ -380,6 +380,7 @@ companies:
   - {name: "GeekHunter", url: "https://www.geekhunter.com/pt/vagas"}
   - {name: "GitHub FrontendBR", url: "https://github.com/frontendbr/vagas"}
   - {name: "GitHub BackendBR", url: "https://github.com/backend-br/vagas"}
+  - {name: "GitHub Velrino Jobs", url: "https://github.com/velrino/jobs"}
   - {name: "ProgramaThor", url: "https://programathor.com.br/jobs-city/remoto"}
   # Dextra Digital no Workable (adaptador ja existente, so semente).
   - {name: "Dextra Digital", url: "https://apply.workable.com/dextra"}

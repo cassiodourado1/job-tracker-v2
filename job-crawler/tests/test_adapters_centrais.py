@@ -202,6 +202,26 @@ def test_parse_github_vagas():
     assert vaga.source == "crawler:github-vagas"
 
 
+def test_parse_github_vagas_velrino():
+    payload = [{"number": 42, "state": "open",
+                "title": "[Empresa Exemplo] Desenvolvedor Front-End "
+                         "S\u00eanior \u2014 Brazil / Remote",
+                "html_url": "https://github.com/velrino/jobs/issues/42",
+                "created_at": "2026-12-15T10:00:00Z",
+                "body": "Descricao sintetica", "labels": []}]
+    vagas = parse_github_vagas(payload, "GitHub Velrino Jobs",
+                               "velrino/jobs")
+    assert len(vagas) == 1
+    vaga = vagas[0]
+    assert vaga.company == "Empresa Exemplo"
+    assert vaga.title == "Desenvolvedor Front-End S\u00eanior"
+    assert vaga.location == "Brazil / Remote"
+    assert vaga.work_model == "remoto"
+    assert vaga.external_id == "velrino/jobs#42"
+    assert vaga.published_at == datetime(2026, 12, 15, 10,
+                                         tzinfo=timezone.utc)
+
+
 def test_coletar_github_vagas_api():
     import json
 
