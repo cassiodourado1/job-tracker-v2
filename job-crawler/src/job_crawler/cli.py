@@ -19,9 +19,10 @@ from .adapters_extra import ADAPTADORES_EXTRA, extrair_feed, extrair_jsonld_v2
 from .adapters_mais import ADAPTADORES_MAIS
 from .adapters_frente2 import ADAPTADORES_FRENTE2
 from .adapters_novas import ADAPTADORES_NOVAS
+from .adapters_centrais import ADAPTADORES_CENTRAIS
 from .adapters_site import coletar_site_proprio
 
-ADAPTADORES = {**ADAPTADORES, **ADAPTADORES_EXTRA, **ADAPTADORES_BR, **ADAPTADORES_MAIS, **ADAPTADORES_NOVAS, **ADAPTADORES_FRENTE2}
+ADAPTADORES = {**ADAPTADORES, **ADAPTADORES_EXTRA, **ADAPTADORES_BR, **ADAPTADORES_MAIS, **ADAPTADORES_NOVAS, **ADAPTADORES_FRENTE2, **ADAPTADORES_CENTRAIS}
 from .discovery import descobrir
 from .extractors import extrair_html, extrair_jsonld, extrair_rss
 from .http_client import BlockedError, FalhaTemporaria, PoliteClient
