@@ -86,7 +86,10 @@ def test_coletar_apinfo_pagina_e_para():
         cliente, "https://www.apinfo.com/apinfo/inc/list4.cfm")
     assert [v.external_id for v in resultado.vagas] == [
         "111", "222", "102", "103"]
-    assert resultado.completa is True
+    # Pagina 4 veio sem cards antes do fim conhecido (108): nao e fim;
+    # a rodada para nela para tentar de novo.
+    assert resultado.completa is False
+    assert resultado.proxima_pagina == 4
     assert [p["pag"] for p in cliente.posts] == ["2", "3", "4"]
     assert all(p["pkey"] == "abc" for p in cliente.posts)
 
@@ -103,7 +106,8 @@ def test_coletar_apinfo_teto_parcial():
     resultado = coletar_apinfo(
         Cliente(), "https://www.apinfo.com/apinfo/inc/list4.cfm")
     assert resultado.completa is False
-    assert "teto de 20 paginas" in resultado.motivo
+    assert "rodada de 20 paginas" in resultado.motivo
+    assert resultado.proxima_pagina == 21
     assert len(resultado.vagas) == 2 + 19
 
 
@@ -142,27 +146,33 @@ def test_parse_geekhunter():
     assert vagas[0].work_model == "remoto"
     assert vagas[0].location == "Brasil"
     # idade relativa da fonte subtraida do instante da coleta
-    assert vagas[0].published_at == datetime(2026, 12, 17, 12,
+    # Cortada para o dia (UTC): a data nao desliza com as horas
+    assert vagas[0].published_at == datetime(2026, 12, 17,
                                              tzinfo=timezone.utc)
     assert vagas[1].company == "Confidencial"
-    assert vagas[1].published_at.hour == 22  # 14h antes das 12h do dia 19
+    # "Atualizada" nao e publicacao: data desconhecida, nunca inventada
+    assert vagas[1].published_at is None
 
 
-def test_coletar_geekhunter_pagina_curta_completa():
+def test_coletar_geekhunter_pagina_curta_nao_e_fim():
     class Cliente:
         def __init__(self):
             self.urls = []
 
         def get(self, url):
             self.urls.append(url)
-            return 200, url, _card_geek("dev-1", "Dev")
+            n = url.rsplit("page=", 1)[-1] if "page=" in url else "1"
+            return 200, url, _card_geek(f"dev-{n}", "Dev")
 
     cliente = Cliente()
     resultado = coletar_geekhunter(cliente,
                                    "https://www.geekhunter.com/pt/vagas")
-    assert resultado.completa is True
-    assert len(resultado.vagas) == 1
-    assert cliente.urls == ["https://www.geekhunter.com/pt/vagas"]
+    # Sem marcador de fim confiavel no HTML: nunca completa
+    assert resultado.completa is False
+    assert resultado.proxima_pagina == 5
+    assert cliente.urls[0] == "https://www.geekhunter.com/pt/vagas"
+    assert cliente.urls[1:] == [
+        f"https://www.geekhunter.com/pt/vagas?page={p}" for p in (2, 3, 4)]
 
 
 # ------------------------------------------------------------------- GitHub

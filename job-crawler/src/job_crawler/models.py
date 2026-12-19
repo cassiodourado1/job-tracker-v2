@@ -119,6 +119,12 @@ class ResultadoColeta:
     vagas: list[JobRecord]
     completa: bool = True
     motivo: str | None = None   # por que parcial (vai p/ runs.error)
+    # Paginacao progressiva: pagina a salvar como cursor da proxima
+    # rodada (None = fonte nao paginada, cursor intocado).
+    proxima_pagina: int | None = None
+    # Revalidacao de vagas antigas feita pelo cli: (identity_key, situacao),
+    # situacao in {"aberta", "ausente", "fechada"}; desconhecida nao entra.
+    verificacoes: tuple = ()
 
     def __iter__(self):
         return iter(self.vagas)

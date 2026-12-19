@@ -20,6 +20,14 @@ concentram vagas de muitas empresas, fora dos ATS ja cobertos.
 
 Educado: PoliteClient (robots, delay, para 403/429/captcha). Sem bypass.
 Data de publicacao so da fonte; dedupe por id em cada coleta.
+
+Paginacao progressiva (19/12/2026): cada rodada le a pagina 1 (vagas
+novas) e continua da posicao salva (pagina_cursor da fonte), dentro de
+um orcamento de paginas. So uma rodada que comeca no inicio e chega ao
+fim confiavel (marcador explicito da fonte ou API de ultima pagina) e
+completa; rodada parcial nao fecha vaga por ausencia. Pagina sem cards,
+404 e HTML quebrado nao contam como fim: no maximo reiniciam o cursor.
+Memoria: no maximo orcamento x tamanho de pagina por rodada.
 """
 from __future__ import annotations
 
@@ -67,8 +75,25 @@ def _get(client: PoliteClient, url: str) -> str | None:
     return texto
 
 
-def _parcial(vagas: list[JobRecord], motivo: str) -> ResultadoColeta:
-    return ResultadoColeta(vagas, completa=False, motivo=motivo)
+def _parcial(vagas: list[JobRecord], motivo: str,
+             proxima: int | None = None) -> ResultadoColeta:
+    return ResultadoColeta(vagas, completa=False, motivo=motivo,
+                           proxima_pagina=proxima)
+
+
+def _rodada(inicio: int, orcamento: int) -> list[int]:
+    """Paginas desta rodada: a 1 (novidades) e depois a posicao salva.
+    inicio <= 2 significa varredura do comeco (cursor 2)."""
+    cursor = inicio if inicio > 2 else 2
+    return [1] + list(range(cursor, cursor + max(orcamento - 1, 0)))
+
+
+def _acumular(vagas: list[JobRecord], vistos: set[str],
+              lote: list[JobRecord]) -> None:
+    for vaga in lote:
+        if vaga.identity_key not in vistos:
+            vistos.add(vaga.identity_key)
+            vagas.append(vaga)
 
 
 # ------------------------------------------------------------------ APinfo
@@ -151,45 +176,52 @@ def total_paginas_apinfo(html: str) -> int | None:
     return int(m.group(2)) if m else None
 
 
-def coletar_apinfo(client: PoliteClient, board_url: str,
-                   empresa: str = "APinfo") -> ResultadoColeta:
+def coletar_apinfo(client, board_url: str, empresa: str = "APinfo",
+                   pagina_inicial: int = 2,
+                   orcamento: int = MAX_PAGINAS_APINFO) -> ResultadoColeta:
+    """Pagina 1 por GET (sessao/pkey novos) + paginas seguintes por POST
+    do formulario. Fim confiavel: total de paginas lido e alcancado."""
     _host(board_url, ("apinfo.com",), "APinfo")
     texto = _get(client, board_url)
     if texto is None:
-        return ResultadoColeta([], completa=True)
-    vagas, vistos = [], set()
-
-    def _somar(lote: list[JobRecord]) -> None:
-        for vaga in lote:
-            if vaga.identity_key not in vistos:
-                vistos.add(vaga.identity_key)
-                vagas.append(vaga)
-
-    _somar(parse_apinfo(texto, empresa))
+        return _parcial([], "coleta parcial APinfo: pagina 1 ausente "
+                        "(404 inesperado); nada fecha")
+    vagas: list[JobRecord] = []
+    vistos: set[str] = set()
+    _acumular(vagas, vistos, parse_apinfo(texto, empresa))
     total = total_paginas_apinfo(texto)
-    campos = form_paginacao_apinfo(texto)
     if total is not None and total <= 1:
-        return ResultadoColeta(vagas, completa=True)
+        return ResultadoColeta(vagas, completa=True, proxima_pagina=2)
+    campos = form_paginacao_apinfo(texto)
     if not campos:
         return _parcial(vagas, "coleta parcial APinfo: formulario de "
                         "paginacao nao encontrado na pagina 1; "
                         "fechamento por ausencia suspenso")
-    ultima = min(total or MAX_PAGINAS_APINFO, MAX_PAGINAS_APINFO)
-    for pagina in range(2, ultima + 1):
+    paginas = _rodada(pagina_inicial, orcamento)[1:]
+    proxima = paginas[0] if paginas else max(pagina_inicial, 2)
+    for pagina in paginas:
+        if total is not None and pagina > total:
+            return ResultadoColeta(vagas, completa=pagina_inicial <= 2,
+                                   proxima_pagina=2)
         status, _final, texto_pag = client.post_form(
             board_url, {**campos, "pag": str(pagina)})
         if status != 200:
             raise RuntimeError(f"HTTP {status} em {board_url} (pag {pagina})")
         lote = parse_apinfo(texto_pag, empresa)
         if not lote:
-            return ResultadoColeta(vagas, completa=True)
-        _somar(lote)
-    if total is not None and total <= MAX_PAGINAS_APINFO:
-        return ResultadoColeta(vagas, completa=True)
+            # Pagina sem cards antes do fim conhecido: HTML quebrado ou
+            # sessao expirada, nao fim. Tenta esta pagina de novo.
+            return _parcial(vagas, f"coleta parcial APinfo: pagina {pagina} "
+                            "sem cards; nova tentativa nela", proxima=pagina)
+        _acumular(vagas, vistos, lote)
+        proxima = pagina + 1
+        if total is not None and pagina >= total:
+            return ResultadoColeta(vagas, completa=pagina_inicial <= 2,
+                                   proxima_pagina=2)
     return _parcial(
-        vagas, f"coleta parcial APinfo: teto de {MAX_PAGINAS_APINFO} "
-        f"paginas ({len(vagas)} vagas recentes) de {total or '?'} "
-        "atingido; fechamento por ausencia suspenso")
+        vagas, f"coleta parcial APinfo: rodada de {orcamento} paginas "
+        f"({len(vagas)} vagas); proxima rodada da pagina {proxima} de "
+        f"{total or '?'}; fechamento por ausencia suspenso", proxima=proxima)
 
 
 # -------------------------------------------------------------- GeekHunter
@@ -198,9 +230,12 @@ TAMANHO_PAGINA_GEEKHUNTER = 25
 _RE_CARD_GEEK = re.compile(r'<li id="job-')
 _RE_LINK_GEEK = re.compile(
     r'href="(https://www\.geekhunter\.com/pt/([^"/]+)/jobs/([^"/]+))"')
-_RE_PUBLICADA_GEEK = re.compile(
+_RE_IDADE_GEEK = re.compile(
     r"(?:Publicada|Atualizada) h[aá]\s+(\d+)\s+"
     r"(minuto|hora|dia|semana|m[eê]s|ano)s?", re.I)
+# So "Publicada" e data de publicacao; "Atualizada" muda a cada edicao
+# da vaga e nao pode virar published_at.
+_RE_PUBLICADA_SO_GEEK = re.compile(r"Publicada h[aá]\s+\d+\s+", re.I)
 _RE_TITULO_GEEK = re.compile(r"<h3[^>]*>\s*<a[^>]*>(.*?)</a>", re.I | re.S)
 _NIVEIS_GEEK = {"júnior", "junior", "pleno", "sênior", "senior",
                 "assistente", "especialista", "estagiário", "trainee"}
@@ -209,7 +244,12 @@ _REGIMES_GEEK = {"remoto": "remoto", "híbrido": "hibrido",
 
 
 def _idade_geekhunter(texto: str, agora: datetime) -> datetime | None:
-    m = _RE_PUBLICADA_GEEK.search(texto)
+    """Data aproximada: instante da coleta menos a idade relativa, cortada
+    para o dia (UTC). Sem corte, a data andaria a cada rodada com as horas.
+    Atualizada ou texto ausente: None (desconhecida, nunca inventada)."""
+    if not _RE_PUBLICADA_SO_GEEK.search(texto or ""):
+        return None
+    m = _RE_IDADE_GEEK.search(texto)
     if not m:
         return None
     n, unidade = int(m.group(1)), m.group(2).lower()
@@ -217,7 +257,8 @@ def _idade_geekhunter(texto: str, agora: datetime) -> datetime | None:
              "dia": timedelta(days=n), "semana": timedelta(weeks=n),
              "mês": timedelta(days=30 * n), "mes": timedelta(days=30 * n),
              "ano": timedelta(days=365 * n)}[unidade]
-    return agora - delta
+    return (agora - delta).replace(hour=0, minute=0, second=0,
+                                   microsecond=0)
 
 
 def parse_geekhunter(html: str, empresa: str = "GeekHunter",
@@ -241,10 +282,9 @@ def parse_geekhunter(html: str, empresa: str = "GeekHunter",
         # linhas[0] mistura o resto do atributo id com a 1a idade
         # ("Publicada/Atualizada ha X"); titulo e idade se repetem.
         linhas = _linhas(sem_svg)
-        idade = next((l for l in linhas if _RE_PUBLICADA_GEEK.search(l)),
-                      "")
+        idade = next((l for l in linhas if _RE_IDADE_GEEK.search(l)), "")
         resto = [l for l in linhas[1:]
-                 if l != titulo and not _RE_PUBLICADA_GEEK.search(l)]
+                 if l != titulo and not _RE_IDADE_GEEK.search(l)]
         nivel = regime = local = None
         descricao = None
         if resto and resto[0].lower() in _NIVEIS_GEEK:
@@ -273,36 +313,54 @@ def parse_geekhunter(html: str, empresa: str = "GeekHunter",
     return vagas
 
 
-def coletar_geekhunter(client: PoliteClient, board_url: str,
-                       empresa: str = "GeekHunter") -> ResultadoColeta:
+def coletar_geekhunter(client, board_url: str, empresa: str = "GeekHunter",
+                       pagina_inicial: int = 2,
+                       orcamento: int = MAX_PAGINAS_GEEKHUNTER) -> ResultadoColeta:
+    """Sem marcador de fim confiavel no HTML: nunca completa. Sem teto
+    total: o limite e so o orcamento da rodada, e o cursor segue adiante.
+    Pagina vazia, 404 ou repetida da anterior reinicia o cursor (parcial);
+    nada fecha por isso. Vagas antigas ficam pela janela de last_seen_at."""
     _host(board_url, ("geekhunter.com",), "GeekHunter")
     base = board_url.split("?")[0].rstrip("/")
-    vagas, vistos = [], set()
-    for pagina in range(1, MAX_PAGINAS_GEEKHUNTER + 1):
+    vagas: list[JobRecord] = []
+    vistos: set[str] = set()
+    pagina = 1
+    for pagina in _rodada(pagina_inicial, orcamento):
         url = base if pagina == 1 else f"{base}?page={pagina}"
         texto = _get(client, url)
-        if texto is None:
-            return ResultadoColeta(vagas, completa=True)
+        if texto is None or not _RE_CARD_GEEK.search(texto):
+            return _parcial(vagas, f"coleta parcial GeekHunter: pagina "
+                            f"{pagina} vazia ou 404; nao e fim, recomeca "
+                            "do inicio", proxima=2)
         lote = parse_geekhunter(texto, empresa)
-        for vaga in lote:
-            if vaga.identity_key not in vistos:
-                vistos.add(vaga.identity_key)
-                vagas.append(vaga)
-        if len(lote) < TAMANHO_PAGINA_GEEKHUNTER:
-            return ResultadoColeta(vagas, completa=True)
-    return _parcial(
-        vagas, f"coleta parcial GeekHunter: teto de "
-        f"{MAX_PAGINAS_GEEKHUNTER} paginas ({len(vagas)} vagas recentes) "
-        "atingido sem marcador de fim; fechamento por ausencia suspenso")
+        # IDs do lote contra TODOS os ja vistos na rodada (nao so a pagina
+        # vizinha). Lote vazio ou sem nenhum ID novo = pagina repetida.
+        if not lote or all(v.identity_key in vistos for v in lote):
+            return _parcial(vagas, f"coleta parcial GeekHunter: pagina "
+                            f"{pagina} sem vaga nova; nao e fim, recomeca "
+                            "do inicio", proxima=2)
+        _acumular(vagas, vistos, lote)
+    return _parcial(vagas, "coleta parcial GeekHunter: rodada sem marcador "
+                    "de fim; fechamento por ausencia suspenso",
+                    proxima=pagina + 1)
 
 
-# ------------------------------------------------------- GitHub comunidades
 MAX_PAGINAS_GITHUB = 2        # 2x100 issues abertas por repo
 _NIVEIS_GITHUB = {"júnior", "junior", "pleno", "sênior", "senior",
                   "especialista", "estagiário", "estagiario"}
 _CONTRATOS_GITHUB = {"clt": "CLT", "pj": "PJ"}
 _REGIMES_GITHUB = {"remoto": "remoto", "híbrido": "hibrido",
                    "hibrido": "hibrido", "presencial": "presencial"}
+
+
+# Issues fixas de regras das comunidades: nao sao vagas. Filtro estreito,
+# so por titulo/label conhecidos (validado: backend-br 35 -> 33 e
+# frontendbr 11 -> 10 no Muse, 19/12/2026). Vaga real nunca cai aqui.
+_RE_REGRAS_GITHUB = re.compile(
+    r"^\[(EN-US|PT-BR)\]\s*-\s*(Rules|Regras)\b"
+    r"|^ATEN[ÇC]AO:\s*Leia nossas regras", re.I)
+_LABELS_AVISO_GITHUB = {"\u26a0\ufe0f avisos"}
+VELRINO = "velrino/jobs"
 
 
 def parse_github_vagas(payload: list, empresa: str,
@@ -321,6 +379,10 @@ def parse_github_vagas(payload: list, empresa: str,
         url = issue.get("html_url")
         if numero is None or not titulo or not url:
             continue
+        if _RE_REGRAS_GITHUB.search(titulo) or any(
+                str(l.get("name", "")).lower() in _LABELS_AVISO_GITHUB
+                for l in issue.get("labels") or [] if isinstance(l, dict)):
+            continue
         ident = f"{repo}#{numero}"
         if ident in vistos:
             continue
@@ -336,23 +398,26 @@ def parse_github_vagas(payload: list, empresa: str,
         local = None
         companhia = empresa
         prefixo = re.match(r"\[([^\]]+)\]\s*(.*)", titulo)
-        if prefixo:
+        if prefixo and repo == VELRINO:
+            # "[Empresa] Cargo: Brazil / Remote" (travessao na fonte): o prefixo e a empresa.
+            # Sem travessao nao ha regiao explicita: local fica vazio.
+            # Regiao so o que a fonte escreveu (internacional preservada).
+            companhia = prefixo.group(1).strip()
             resto = prefixo.group(2).strip()
-            # velrino/jobs: "[Empresa] Cargo — Brazil / Remote"
-            # frontendbr/backend-br: "[Remoto] Cargo na Empresa"
-            if " \u2014 " in resto:
-                cargo, _, onde = resto.partition(" \u2014 ")
-                companhia = prefixo.group(1).strip()
-                titulo = cargo.strip() or titulo
-                local = onde.strip() or None
-                if local and "remote" in local.lower():
-                    regime = regime or "remoto"
-            else:
+            cargo, _, onde = resto.partition(" \u2014 ")
+            titulo = cargo.strip() or titulo
+            local = onde.strip() or None
+            if local and "remote" in local.lower():
+                regime = regime or "remoto"
+        else:
+            if prefixo:
+                # frontendbr/backend-br: "[Remoto] Cargo na Empresa"
+                resto = prefixo.group(2).strip()
                 local = prefixo.group(1).strip()
                 titulo = resto or titulo
-        sufixo = re.search(r"\s+na\s+([^|]+?)\s*$", titulo)
-        if sufixo:
-            companhia = sufixo.group(1).strip()
+            sufixo = re.search(r"\s+na\s+([^|]+?)\s*$", titulo)
+            if sufixo:
+                companhia = sufixo.group(1).strip()
         publicada = None
         if issue.get("created_at"):
             try:
@@ -376,31 +441,40 @@ def parse_github_vagas(payload: list, empresa: str,
     return vagas
 
 
-def coletar_github_vagas(client: PoliteClient, board_url: str,
-                         empresa: str = "GitHub Vagas") -> ResultadoColeta:
+def coletar_github_vagas(client, board_url: str,
+                         empresa: str = "GitHub Vagas",
+                         pagina_inicial: int = 2,
+                         orcamento: int = MAX_PAGINAS_GITHUB) -> ResultadoColeta:
+    """API de issues (JSON): pagina com menos de 100 itens e o fim
+    confiavel. 404 do repo nao e fim: rodada parcial sem vagas."""
     _host(board_url, ("github.com",), "GitHub Vagas")
     partes = [p for p in urlparse(board_url).path.split("/") if p]
     if len(partes) != 2:
         raise ValueError(f"repo GitHub nao reconhecido: {board_url}")
     repo = f"{partes[0]}/{partes[1]}"
-    vagas, vistos = [], set()
-    for pagina in range(1, MAX_PAGINAS_GITHUB + 1):
+    vagas: list[JobRecord] = []
+    vistos: set[str] = set()
+    proxima = 2
+    for pagina in _rodada(pagina_inicial, orcamento):
         url = (f"https://api.github.com/repos/{repo}/issues"
                f"?state=open&per_page=100&page={pagina}")
         texto = _get(client, url)
         if texto is None:
-            return ResultadoColeta(vagas, completa=True)
+            return _parcial(vagas, f"coleta parcial GitHub {repo}: 404 "
+                            "inesperado; nada fecha",
+                            proxima=pagina if pagina > 1 else None)
         payload = json.loads(texto)
-        for vaga in parse_github_vagas(payload, empresa, repo):
-            if vaga.identity_key not in vistos:
-                vistos.add(vaga.identity_key)
-                vagas.append(vaga)
+        if not isinstance(payload, list):
+            raise RuntimeError(f"resposta inesperada da API GitHub {repo}")
+        _acumular(vagas, vistos, parse_github_vagas(payload, empresa, repo))
         if len(payload) < 100:
-            return ResultadoColeta(vagas, completa=True)
+            return ResultadoColeta(vagas, completa=pagina_inicial <= 2,
+                                   proxima_pagina=2)
+        proxima = pagina + 1
     return _parcial(
-        vagas, f"coleta parcial GitHub {repo}: teto de "
-        f"{MAX_PAGINAS_GITHUB} paginas (200 issues) atingido; "
-        "fechamento por ausencia suspenso")
+        vagas, f"coleta parcial GitHub {repo}: rodada de {orcamento} "
+        f"paginas ({len(vagas)} vagas); proxima rodada da pagina {proxima}; "
+        "fechamento por ausencia suspenso", proxima=proxima)
 
 
 # ------------------------------------------------------------ ProgramaThor
@@ -461,28 +535,31 @@ def parse_programathor(html: str,
     return vagas
 
 
-def coletar_programathor(client: PoliteClient, board_url: str,
-                         empresa: str = "ProgramaThor") -> ResultadoColeta:
+def coletar_programathor(client, board_url: str,
+                         empresa: str = "ProgramaThor",
+                         pagina_inicial: int = 2,
+                         orcamento: int = MAX_PAGINAS_PROGRAMATHOR) -> ResultadoColeta:
+    """Pagina sem cards ou 404 nao e fim: rodada parcial e cursor volta ao
+    inicio. Fim confiavel = cards presentes e sem link da proxima pagina."""
     _host(board_url, ("programathor.com.br",), "ProgramaThor")
     base = board_url.split("?")[0].rstrip("/")
-    vagas, vistos = [], set()
-    for pagina in range(1, MAX_PAGINAS_PROGRAMATHOR + 1):
+    vagas: list[JobRecord] = []
+    vistos: set[str] = set()
+    for pagina in _rodada(pagina_inicial, orcamento):
         url = base if pagina == 1 else f"{base}?page={pagina}"
         texto = _get(client, url)
-        if texto is None:
-            return ResultadoColeta(vagas, completa=True)
-        if not _RE_CARD_THOR.search(texto):
-            return ResultadoColeta(vagas, completa=True)
-        for vaga in parse_programathor(texto, empresa):
-            if vaga.identity_key not in vistos:
-                vistos.add(vaga.identity_key)
-                vagas.append(vaga)
+        if texto is None or not _RE_CARD_THOR.search(texto):
+            return _parcial(vagas, f"coleta parcial ProgramaThor: pagina "
+                            f"{pagina} sem cards ou 404; nao e fim",
+                            proxima=2)
+        _acumular(vagas, vistos, parse_programathor(texto, empresa))
         if f"page={pagina + 1}" not in texto:
-            return ResultadoColeta(vagas, completa=True)
+            return ResultadoColeta(vagas, completa=pagina_inicial <= 2,
+                                   proxima_pagina=2)
     return _parcial(
-        vagas, f"coleta parcial ProgramaThor: teto de "
-        f"{MAX_PAGINAS_PROGRAMATHOR} paginas atingido com proxima "
-        "pagina presente; fechamento por ausencia suspenso")
+        vagas, f"coleta parcial ProgramaThor: rodada de {orcamento} "
+        "paginas com proxima pagina presente; fechamento por ausencia "
+        "suspenso", proxima=pagina + 1)
 
 
 ADAPTADORES_CENTRAIS = {

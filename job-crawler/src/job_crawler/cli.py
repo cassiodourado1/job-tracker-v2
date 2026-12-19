@@ -5,8 +5,10 @@ Sem score/IA/dashboard. Coleta educada; bloqueio suspende a fonte.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import psycopg
@@ -21,6 +23,15 @@ from .adapters_frente2 import ADAPTADORES_FRENTE2
 from .adapters_novas import ADAPTADORES_NOVAS
 from .adapters_centrais import ADAPTADORES_CENTRAIS
 from .adapters_site import coletar_site_proprio
+
+# Fontes que paginam com cursor persistente (pagina_cursor).
+PAGINADAS = {"apinfo", "geekhunter", "github-vagas", "programathor"}
+# Revalidacao de vagas antigas em rodada parcial. So a API de issues do
+# GitHub: e a unica fonte com prova especifica por vaga (state/number).
+# HTML 200 generico, redirecionamento ou aviso de encerramento nao prova
+# nada, entao as demais fontes nao fazem HTTP extra nas vagas antigas.
+REVALIDAVEIS = {"github-vagas"}
+REVALIDACAO_POR_RODADA = int(os.environ.get("CRAWLER_REVALIDACAO_POR_RODADA", "10"))
 
 ADAPTADORES = {**ADAPTADORES, **ADAPTADORES_EXTRA, **ADAPTADORES_BR, **ADAPTADORES_MAIS, **ADAPTADORES_NOVAS, **ADAPTADORES_FRENTE2, **ADAPTADORES_CENTRAIS}
 from .discovery import descobrir
@@ -73,12 +84,24 @@ def cmd_retention(args) -> int:
     return 0
 
 
+def ordenar_por_checagem(seeds: list[dict], checagens: dict) -> list[dict]:
+    """Rodizio do discover: nunca checadas primeiro, depois as mais antigas.
+    Sem isso o corte [:limite] repetia sempre as mesmas primeiras sementes
+    e as seguintes nunca eram descobertas. Estavel: empate mantem a ordem
+    do YAML."""
+    minimo = datetime.min.replace(tzinfo=timezone.utc)
+    return sorted(seeds, key=lambda s: checagens.get(
+        str(s.get("name", "")).strip().lower(), minimo))
+
+
 def cmd_discover(args) -> int:
     client = PoliteClient()
     limite = int(os.environ.get("CRAWLER_MAX_COMPANIES_PER_RUN", "2000"))
     try:
         with db.conectar() as conn:
-            for seed in _seeds(args.config)[:limite]:
+            seeds = ordenar_por_checagem(
+                _seeds(args.config), db.ultimas_checagens(conn))
+            for seed in seeds[:limite]:
                 empresa = descobrir(client, seed["name"], seed["url"])
                 db.upsert_company(conn, empresa)
                 print(f"{empresa.status:12} {empresa.platform or '-':16} "
@@ -96,7 +119,12 @@ def _coletar_fonte(client: PoliteClient, fonte: dict) -> ResultadoColeta:
     if fonte["kind"] in ("site-proprio", "json-ld", "html"):
         return coletar_site_proprio(client, fonte["url"], nome)
     adaptador = ADAPTADORES.get(fonte["kind"])
-    if adaptador:
+    if adaptador and fonte["kind"] in PAGINADAS:
+        resultado = adaptador(client, fonte["url"], nome,
+                              pagina_inicial=fonte.get("pagina_cursor") or 2)
+        if isinstance(resultado, ResultadoColeta):
+            return resultado
+    elif adaptador:
         resultado = adaptador(client, fonte["url"], nome)
         if isinstance(resultado, ResultadoColeta):
             return resultado
@@ -174,6 +202,12 @@ def _processar_job(conn, client: PoliteClient, job: dict) -> None:
     except Exception as e:  # isola falha da fonte
         _registrar_falha(conn, fonte, run_id, job, e)
         return
+    if _deve_revalidar(fonte["kind"], resultado):
+        try:
+            resultado = _revalidar(conn, client, fonte, resultado)
+        except (BlockedError, FalhaTemporaria) as e:
+            _registrar_suspensao(conn, fonte, run_id, job, e)
+            return
     try:
         _persistir(conn, fonte, run_id, job, resultado)
     except Exception as e:
@@ -184,6 +218,74 @@ def _processar_job(conn, client: PoliteClient, job: dict) -> None:
         _registrar_falha(conn, fonte, run_id, job, e, fase="gravacao")
 
 
+def _deve_revalidar(kind: str, resultado: ResultadoColeta) -> bool:
+    """Revalida so fonte revalidavel e rodada parcial (completa cuida
+    da ausencia pelo fluxo normal)."""
+    return kind in REVALIDAVEIS and not resultado.completa
+
+
+def _numero_issue(vaga: dict) -> tuple[str, str] | None:
+    """external_id 'owner/repo#N' -> (repo, N); None se nao der."""
+    repo, _, numero = (vaga.get("external_id") or "").rpartition("#")
+    return (repo, numero) if repo and numero.isdigit() else None
+
+
+def _revalidar(conn, client: PoliteClient, fonte: dict,
+               resultado: ResultadoColeta) -> ResultadoColeta:
+    """Rodada parcial no GitHub: confere vagas antigas que ela nao viu.
+    So muda com prova especifica da issue: 200 com JSON de mesmo number
+    (state open confirma, closed fecha), sem redirecionamento; 404 conta
+    ausencia. Qualquer outra coisa nao muda nada. Bloqueio propaga."""
+    if REVALIDACAO_POR_RODADA <= 0:
+        return resultado
+    try:
+        antigas = db.vagas_para_revalidar(
+            conn, fonte["id"], [v.identity_key for v in resultado.vagas],
+            REVALIDACAO_POR_RODADA)
+        conn.commit()  # sem transacao aberta durante a rede
+    except psycopg.Error:
+        # Erro de banco aqui so pula a revalidacao desta rodada: a coleta
+        # em si segue e nada fecha. Desfaz a transacao para nao abortar
+        # a gravacao que vem depois.
+        conn.rollback()
+        return resultado
+    verificacoes = []
+    for vaga in antigas:
+        alvo = _numero_issue(vaga)
+        if alvo is None:
+            continue
+        repo, numero = alvo
+        url = f"https://api.github.com/repos/{repo}/issues/{numero}"
+        try:
+            status, final, texto = client.get(url)
+        except (BlockedError, FalhaTemporaria):
+            raise
+        except Exception:
+            continue
+        if status == 404:
+            verificacoes.append((vaga["identity_key"], "ausente"))
+        elif status == 200 and final == url:
+            estado = _estado_issue(texto, numero)
+            if estado == "open":
+                verificacoes.append((vaga["identity_key"], "aberta"))
+            elif estado == "closed":
+                verificacoes.append((vaga["identity_key"], "fechada"))
+    return dataclasses.replace(resultado, verificacoes=tuple(verificacoes))
+
+
+def _estado_issue(texto: str, numero: str) -> str | None:
+    """Estado so vale se o JSON for a propria issue (number confere)."""
+    import json
+    try:
+        dados = json.loads(texto)
+    except ValueError:
+        return None
+    if not isinstance(dados, dict) or str(dados.get("number")) != numero:
+        return None
+    estado = dados.get("state")
+    return estado if estado in ("open", "closed") else None
+
+
 def _persistir(conn, fonte: dict, run_id: int, job: dict,
                resultado: ResultadoColeta) -> None:
     """Grava a coleta de uma fonte numa transacao so (commit no fim)."""
@@ -191,6 +293,13 @@ def _persistir(conn, fonte: dict, run_id: int, job: dict,
     ativas_antes = db.contar_ativas(conn, fonte["id"])
     total, novas, reativadas, fechadas_exp = db.gravar_vagas(
         conn, vagas, source_id=fonte["id"], commit=False)
+    fechadas_ver = db.aplicar_verificacoes(
+        conn, fonte["id"], resultado.verificacoes, commit=False)
+    fechadas_exp += fechadas_ver
+    if resultado.proxima_pagina is not None:
+        # Cursor so anda junto com as vagas gravadas (mesma transacao).
+        db.salvar_cursor(conn, fonte["id"], resultado.proxima_pagina,
+                         commit=False)
     # Coleta parcial (teto de paginacao sem marcador de fim) ou queda
     # anormal: ausencia nao prova encerramento, fechamento suspenso.
     anomalia = db.queda_anormal(ativas_antes, total)
