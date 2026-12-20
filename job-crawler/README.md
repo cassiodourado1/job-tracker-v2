@@ -115,11 +115,14 @@ locais, lidos pelo tracker: e-mails verificados de `catho.com.br` e um arquivo
 JSON apontado por `CATHO_JOBS_FILE`. Formato e regras em
 [`../docs/fonte-catho.md`](../docs/fonte-catho.md).
 
-**Leitura por lotes do tracker:** a descoberta lê `crawler.v1_jobs` em lotes
-por keyset. `DISCOVERY_CRAWLER_LIMIT` é o tamanho de cada consulta (padrão
-500, máximo 2000, precisa ser inteiro positivo), não um teto: a leitura segue
-até uma página menor que o lote, então percorre o acervo inteiro. Esse valor
-é configurado no `.env` do tracker, não no coletor.
+**Leitura em lotes do tracker:** a descoberta lê `crawler.v1_jobs` por um
+cursor nativo do PostgreSQL (`DECLARE ... NO SCROLL CURSOR` e `FETCH FORWARD`),
+uma transação por rodada. Ela percorre só o acervo elegível na janela
+`DISCOVERY_CRAWLER_WINDOW_DAYS` (padrão 30 dias, máximo 90), não o histórico
+inteiro. `DISCOVERY_CRAWLER_LIMIT` é o tamanho de cada `FETCH` (padrão 500,
+máximo 2000), não um teto. A leitura também respeita um orçamento de tempo
+(30 s por padrão no código). Esses valores ficam no `.env` do tracker, não no
+coletor.
 
 ## Deploy (VM de coleta)
 
