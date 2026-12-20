@@ -52,7 +52,8 @@ boards fora dos grandes portais; instalação na sua máquina em
 [job-crawler/docs/INSTALACAO.md](job-crawler/docs/INSTALACAO.md)). Rebase Jobs e JobRadar pedem uma chave
 pessoal; sem ela, a fonte fica desligada. Empresas acompanhadas podem usar
 Gupy, InHire, Greenhouse, Lever, Ashby, Workday ou SmartRecruiters. O LinkedIn entra exclusivamente pelos
-alertas recebidos por email: o app não acessa o site automaticamente.
+alertas recebidos por email: o app não acessa o site automaticamente. A Catho não é coletada
+diretamente (responde 403 ao coletor); vagas dela entram pelo e-mail verificado, quando chegam.
 
 A disponibilidade e a quantidade de resultados dependem de cada fonte e dos
 filtros. A ordem de relevância da busca é calculada por código; a análise por
@@ -126,6 +127,9 @@ npm run db:deploy
 
 Opcionalmente, crie um perfil inicial com `npm run db:seed`. Também é possível
 criar o perfil pela interface.
+
+O coletor `job-crawler/` é opcional e não é necessário para usar o app; sua
+instalação está em [job-crawler/README.md](job-crawler/README.md).
 
 ### 4. Inicie a aplicação
 
