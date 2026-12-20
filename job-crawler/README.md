@@ -77,16 +77,52 @@ fecha o que ficou aberto.
 
 ## Uso
 
+Opcional: o job-tracker funciona sem o coletor. A instalação completa, com
+túnel e Postgres dedicado, está em
+[`docs/INSTALACAO.md`](docs/INSTALACAO.md).
+
 ```bash
 cp .env.example .env   # DATABASE_URL via túnel SSH; nunca commitar
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/job-crawler migrate
-.venv/bin/job-crawler discover --config config/companies.yaml
-.venv/bin/job-crawler run-once        # --force recoletar tudo
+.venv/bin/job-crawler discover --config config/companies.yaml   # manual
+.venv/bin/job-crawler run-once        # o que o timer executa
 .venv/bin/job-crawler status
 .venv/bin/job-crawler retention --days 90   # dry-run; --apply executa
-.venv/bin/python -m pytest
+.venv/bin/python -m pytest            # testes de banco exigem CRAWLER_TEST_DATABASE_URL
 ```
+
+**Atualizar um ambiente que já coleta:** aplique as migrations antes de
+subir o código novo. A migration `004_cursor_paginacao.sql` cria
+`crawler.sources.pagina_cursor`, que a coleta lê; `migrate` é idempotente.
+
+**Discover e run-once são separados.** `discover` descobre sementes de
+`config/companies.yaml` e não roda no timer; rode-o quando houver empresas
+novas. `run-once` processa a fila de coleta e é o único comando do timer
+(`--max-jobs`, padrão 20; o unit usa 250). Cada execução de `discover` processa
+no máximo `CRAWLER_MAX_COMPANIES_PER_RUN` sementes, escolhidas pela última
+checagem (nunca checadas primeiro), então o corte roda por todas.
+
+**Paginação das centrais** (APinfo, GeekHunter, GitHub e ProgramaThor): cada
+rodada lê a página 1 e continua do cursor salvo, dentro do orçamento de
+páginas da rodada. Rodada parcial nunca fecha vaga por ausência. Detalhes e
+regras de fechamento em [`docs/coleta-progressiva.md`](docs/coleta-progressiva.md).
+
+**Catho:** o coletor não acessa o site (responde 403 ao User-Agent do
+coletor; a Catho é generalista com login, ver
+[`docs/ARQUITETURA.md`](docs/ARQUITETURA.md)). Ela entra só por dois canais
+locais, lidos pelo tracker: e-mails verificados de `catho.com.br` e um arquivo
+JSON apontado por `CATHO_JOBS_FILE`. Formato e regras em
+[`../docs/fonte-catho.md`](../docs/fonte-catho.md).
+
+**Leitura em lotes do tracker:** a descoberta lê `crawler.v1_jobs` por um
+cursor nativo do PostgreSQL (`DECLARE ... NO SCROLL CURSOR` e `FETCH FORWARD`),
+uma transação por rodada. Ela percorre só o acervo elegível na janela
+`DISCOVERY_CRAWLER_WINDOW_DAYS` (padrão 30 dias, máximo 90), não o histórico
+inteiro. `DISCOVERY_CRAWLER_LIMIT` é o tamanho de cada `FETCH` (padrão 500,
+máximo 2000), não um teto. A leitura também respeita um orçamento de tempo
+(30 s por padrão no código). Esses valores ficam no `.env` do tracker, não no
+coletor.
 
 ## Deploy (VM de coleta)
 
