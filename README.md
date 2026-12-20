@@ -53,7 +53,9 @@ boards fora dos grandes portais; instalação na sua máquina em
 pessoal; sem ela, a fonte fica desligada. Empresas acompanhadas podem usar
 Gupy, InHire, Greenhouse, Lever, Ashby, Workday ou SmartRecruiters. O LinkedIn entra exclusivamente pelos
 alertas recebidos por email: o app não acessa o site automaticamente. A Catho não é coletada
-diretamente (responde 403 ao coletor); vagas dela entram pelo e-mail verificado, quando chegam.
+diretamente (responde 403 ao coletor). Ela entra pelos canais locais: e-mails
+verificados e um arquivo JSON apontado por `CATHO_JOBS_FILE`; veja
+[docs/fonte-catho.md](docs/fonte-catho.md).
 
 A disponibilidade e a quantidade de resultados dependem de cada fonte e dos
 filtros. A ordem de relevância da busca é calculada por código; a análise por

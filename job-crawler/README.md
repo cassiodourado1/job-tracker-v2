@@ -108,11 +108,18 @@ rodada lê a página 1 e continua do cursor salvo, dentro do orçamento de
 páginas da rodada. Rodada parcial nunca fecha vaga por ausência. Detalhes e
 regras de fechamento em [`docs/coleta-progressiva.md`](docs/coleta-progressiva.md).
 
-**Catho:** não há coleta direta. O site devolve 403 ao User-Agent do coletor,
-e a Catho é generalista com login (avaliação em
-[`docs/ARQUITETURA.md`](docs/ARQUITETURA.md)). Vagas dela só chegam ao
-tracker quando vêm por e-mail verificado, pelo fluxo de e-mail do tracker
-([guia de uso](../docs/guia-de-uso.md#email-gmail)).
+**Catho:** o coletor não acessa o site (responde 403 ao User-Agent do
+coletor; a Catho é generalista com login, ver
+[`docs/ARQUITETURA.md`](docs/ARQUITETURA.md)). Ela entra só por dois canais
+locais, lidos pelo tracker: e-mails verificados de `catho.com.br` e um arquivo
+JSON apontado por `CATHO_JOBS_FILE`. Formato e regras em
+[`../docs/fonte-catho.md`](../docs/fonte-catho.md).
+
+**Leitura por lotes do tracker:** a descoberta lê `crawler.v1_jobs` em lotes
+por keyset. `DISCOVERY_CRAWLER_LIMIT` é o tamanho de cada consulta (padrão
+500, máximo 2000, precisa ser inteiro positivo), não um teto: a leitura segue
+até uma página menor que o lote, então percorre o acervo inteiro. Esse valor
+é configurado no `.env` do tracker, não no coletor.
 
 ## Deploy (VM de coleta)
 
