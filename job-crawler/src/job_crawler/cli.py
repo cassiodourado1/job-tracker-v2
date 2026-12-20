@@ -262,7 +262,9 @@ def _revalidar(conn, client: PoliteClient, fonte: dict,
             raise
         except Exception:
             continue
-        if status == 404:
+        # 404 so conta ausencia se veio direto da URL da issue; 404 depois
+        # de redirecionamento nao prova que a vaga saiu.
+        if status == 404 and final == url:
             verificacoes.append((vaga["identity_key"], "ausente"))
         elif status == 200 and final == url:
             estado = _estado_issue(texto, numero)

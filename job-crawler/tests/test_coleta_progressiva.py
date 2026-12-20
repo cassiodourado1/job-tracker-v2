@@ -173,6 +173,7 @@ def test_api_404_conta_ausencia(monkeypatch):
     lambda u: (200, u, json.dumps({"number": 7, "state": "open"})),
     lambda u: (200, u, json.dumps({"number": 42, "state": "weird"})),
     lambda u: (503, u, ""),
+    lambda u: (404, "https://github.com/", ""),          # 404 redirecionado
 ])
 def test_sem_prova_especifica_nada_muda(monkeypatch, resp):
     ver, _ = _revalidar_com(monkeypatch, resp)
