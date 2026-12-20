@@ -18,6 +18,7 @@ import type { SourceYield } from "@recruit/shared";
 const sourceLabel: Record<string, string> = {
   "linkedin-alerts": "alerta LinkedIn",
   "portais-br": "portais BR",
+  catho: "Catho",
   remoteok: "RemoteOK",
   remotive: "Remotive",
   greenhouse: "Greenhouse",
