@@ -77,16 +77,42 @@ fecha o que ficou aberto.
 
 ## Uso
 
+Opcional: o job-tracker funciona sem o coletor. A instalação completa, com
+túnel e Postgres dedicado, está em
+[`docs/INSTALACAO.md`](docs/INSTALACAO.md).
+
 ```bash
 cp .env.example .env   # DATABASE_URL via túnel SSH; nunca commitar
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/job-crawler migrate
-.venv/bin/job-crawler discover --config config/companies.yaml
-.venv/bin/job-crawler run-once        # --force recoletar tudo
+.venv/bin/job-crawler discover --config config/companies.yaml   # manual
+.venv/bin/job-crawler run-once        # o que o timer executa
 .venv/bin/job-crawler status
 .venv/bin/job-crawler retention --days 90   # dry-run; --apply executa
-.venv/bin/python -m pytest
+.venv/bin/python -m pytest            # testes de banco exigem CRAWLER_TEST_DATABASE_URL
 ```
+
+**Atualizar um ambiente que já coleta:** aplique as migrations antes de
+subir o código novo. A migration `004_cursor_paginacao.sql` cria
+`crawler.sources.pagina_cursor`, que a coleta lê; `migrate` é idempotente.
+
+**Discover e run-once são separados.** `discover` descobre sementes de
+`config/companies.yaml` e não roda no timer; rode-o quando houver empresas
+novas. `run-once` processa a fila de coleta e é o único comando do timer
+(`--max-jobs`, padrão 20; o unit usa 250). Cada execução de `discover` processa
+no máximo `CRAWLER_MAX_COMPANIES_PER_RUN` sementes, escolhidas pela última
+checagem (nunca checadas primeiro), então o corte roda por todas.
+
+**Paginação das centrais** (APinfo, GeekHunter, GitHub e ProgramaThor): cada
+rodada lê a página 1 e continua do cursor salvo, dentro do orçamento de
+páginas da rodada. Rodada parcial nunca fecha vaga por ausência. Detalhes e
+regras de fechamento em [`docs/coleta-progressiva.md`](docs/coleta-progressiva.md).
+
+**Catho:** não há coleta direta. O site devolve 403 ao User-Agent do coletor,
+e a Catho é generalista com login (avaliação em
+[`docs/ARQUITETURA.md`](docs/ARQUITETURA.md)). Vagas dela só chegam ao
+tracker quando vêm por e-mail verificado, pelo fluxo de e-mail do tracker
+([guia de uso](../docs/guia-de-uso.md#email-gmail)).
 
 ## Deploy (VM de coleta)
 
