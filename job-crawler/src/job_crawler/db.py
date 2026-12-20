@@ -239,10 +239,22 @@ def gravar_vagas(conn: psycopg.Connection, vagas: list[JobRecord],
                      salary_min=EXCLUDED.salary_min,
                      salary_max=EXCLUDED.salary_max,
                      salary_currency=EXCLUDED.salary_currency,
-                     published_at=COALESCE(EXCLUDED.published_at,
-                                           crawler.staging_jobs.published_at),
-                     posted_at=COALESCE(EXCLUDED.posted_at,
-                                        crawler.staging_jobs.posted_at),
+                     -- GeekHunter: data relativa ("ha X dias") deslizaria a
+                     -- cada rodada; a primeira data conhecida fica. Demais
+                     -- fontes seguem a regra antiga (fonte manda a data).
+                     -- Data desconhecida (NULL) nunca apaga a conhecida.
+                     published_at=CASE
+                       WHEN EXCLUDED.source = 'crawler:geekhunter'
+                       THEN COALESCE(crawler.staging_jobs.published_at,
+                                     EXCLUDED.published_at)
+                       ELSE COALESCE(EXCLUDED.published_at,
+                                     crawler.staging_jobs.published_at) END,
+                     posted_at=CASE
+                       WHEN EXCLUDED.source = 'crawler:geekhunter'
+                       THEN COALESCE(crawler.staging_jobs.posted_at,
+                                     EXCLUDED.posted_at)
+                       ELSE COALESCE(EXCLUDED.posted_at,
+                                     crawler.staging_jobs.posted_at) END,
                      content_hash=EXCLUDED.content_hash,
                      payload=EXCLUDED.payload
                    RETURNING (xmax = 0) AS inserida""",
@@ -380,3 +392,74 @@ def retencao_fechadas(conn: psycopg.Connection, dias: int = 90,
         n = len(cur.fetchall())
     conn.commit()
     return n
+
+
+def ultimas_checagens(conn: psycopg.Connection) -> dict[str, object]:
+    """Nome da empresa (minusculo) -> ultima checagem de discovery."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT lower(name) AS nome, last_checked_at "
+                    "FROM crawler.companies WHERE last_checked_at IS NOT NULL")
+        return {r["nome"]: r["last_checked_at"] for r in cur.fetchall()}
+
+
+def salvar_cursor(conn: psycopg.Connection, source_id: int, pagina: int, *,
+                  commit: bool = True) -> None:
+    """Cursor da paginacao progressiva. Valor minimo 2 (inicio)."""
+    with conn.cursor() as cur:
+        cur.execute("UPDATE crawler.sources SET pagina_cursor = %s "
+                    "WHERE id = %s", (max(2, int(pagina)), source_id))
+    if commit:
+        conn.commit()
+
+
+def vagas_para_revalidar(conn: psycopg.Connection, source_id: int,
+                         excluir: list[str], limite: int) -> list[dict]:
+    """Vagas abertas que a rodada nao viu, as menos revalidadas primeiro."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT identity_key, url, external_id FROM crawler.staging_jobs
+               WHERE source_id = %s AND state = 'active'
+                 AND NOT (identity_key = ANY(%s))
+               ORDER BY last_seen_at ASC LIMIT %s""",
+            (source_id, excluir, limite))
+        return cur.fetchall()
+
+
+def aplicar_verificacoes(conn: psycopg.Connection, source_id: int,
+                         verificacoes: tuple, limite: int = 3, *,
+                         commit: bool = True) -> int:
+    """Aplica a revalidacao por vaga. 'aberta' confirma; 'fechada' e
+    prova explicita da fonte; 'ausente' (404 etc.) conta uma ausencia e
+    so fecha apos `limite` rodadas, porque 404 isolado pode ser falha.
+    Retorna quantas fechou agora."""
+    fechadas = 0
+    with conn.cursor() as cur:
+        for chave, situacao in verificacoes:
+            if situacao == "aberta":
+                cur.execute(
+                    """UPDATE crawler.staging_jobs SET last_seen_at=now(),
+                         absent_runs=0, miss_count=0
+                       WHERE source_id=%s AND identity_key=%s AND state='active'""",
+                    (source_id, chave))
+            elif situacao == "fechada":
+                cur.execute(
+                    """UPDATE crawler.staging_jobs SET state='closed',
+                         closed_at=COALESCE(closed_at, now())
+                       WHERE source_id=%s AND identity_key=%s AND state='active'
+                       RETURNING identity_key""", (source_id, chave))
+                fechadas += len(cur.fetchall())
+            elif situacao == "ausente":
+                cur.execute(
+                    """UPDATE crawler.staging_jobs SET
+                         miss_count=miss_count+1, absent_runs=absent_runs+1,
+                         state=CASE WHEN miss_count+1 >= %s
+                                    THEN 'closed' ELSE state END,
+                         closed_at=CASE WHEN miss_count+1 >= %s
+                                        THEN now() ELSE closed_at END
+                       WHERE source_id=%s AND identity_key=%s AND state='active'
+                       RETURNING (state = 'closed') AS fechou""",
+                    (limite, limite, source_id, chave))
+                fechadas += sum(1 for r in cur.fetchall() if r["fechou"])
+    if commit:
+        conn.commit()
+    return fechadas
