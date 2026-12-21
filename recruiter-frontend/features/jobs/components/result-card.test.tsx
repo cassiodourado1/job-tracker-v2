@@ -87,3 +87,28 @@ describe("ResultCard: porcentagem de match por código", () => {
     expect(screen.queryByText(/de match/)).toBeNull();
   });
 });
+
+describe("ResultCard: data de publicação", () => {
+  it("vaga sem data aparece na busca com 'Data não informada'", () => {
+    renderCard([], cv);
+
+    expect(screen.getByText("Data não informada")).toBeTruthy();
+    expect(screen.queryByText(/publicada/)).toBeNull();
+  });
+
+  it("vaga com data mostra a publicação, sem o rótulo de sem data", () => {
+    render(
+      <ResultCard
+        profileId="perfil-exemplo"
+        item={{
+          result: { ...job([]), postedAt: new Date().toISOString() },
+          saved: false,
+        }}
+        resume={cv}
+      />,
+    );
+
+    expect(screen.getByText("publicada hoje")).toBeTruthy();
+    expect(screen.queryByText("Data não informada")).toBeNull();
+  });
+});

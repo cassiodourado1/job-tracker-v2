@@ -463,3 +463,46 @@ def aplicar_verificacoes(conn: psycopg.Connection, source_id: int,
     if commit:
         conn.commit()
     return fechadas
+
+
+def datas_conhecidas(conn: psycopg.Connection, source_id: int
+                     ) -> dict[str, tuple]:
+    """Cache de datas do detalhe da fonte: {canonical_url: (posted_at,
+    checked_at)}. Inclui as vagas ja gravadas com data, para nao baixar
+    de novo o detalhe de vaga cuja data ja se sabe. checked_at so vem do
+    cache (leitura do detalhe); last_seen_at nunca entra aqui."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT canonical_url, posted_at, checked_at
+               FROM crawler.datas_detalhe WHERE source_id = %s""",
+            (source_id,))
+        cache = {r["canonical_url"]: (r["posted_at"], r["checked_at"])
+                 for r in cur.fetchall()}
+        cur.execute(
+            """SELECT canonical_url, posted_at FROM crawler.staging_jobs
+               WHERE source_id = %s AND posted_at IS NOT NULL
+                 AND canonical_url IS NOT NULL""", (source_id,))
+        for r in cur.fetchall():
+            atual = cache.get(r["canonical_url"])
+            if atual is None or atual[0] is None:
+                cache[r["canonical_url"]] = (r["posted_at"], None)
+    return cache
+
+
+def gravar_datas_verificadas(conn: psycopg.Connection, source_id: int,
+                             datas, *, commit: bool = True) -> None:
+    """Grava o que a rodada leu no detalhe. Data desconhecida (None) nao
+    apaga data conhecida; so renova checked_at."""
+    with conn.cursor() as cur:
+        for url, data in datas:
+            cur.execute(
+                """INSERT INTO crawler.datas_detalhe
+                     (source_id, canonical_url, posted_at, checked_at)
+                   VALUES (%s, %s, %s, now())
+                   ON CONFLICT (source_id, canonical_url) DO UPDATE SET
+                     posted_at = COALESCE(EXCLUDED.posted_at,
+                                          crawler.datas_detalhe.posted_at),
+                     checked_at = now()""",
+                (source_id, url, data))
+    if commit:
+        conn.commit()

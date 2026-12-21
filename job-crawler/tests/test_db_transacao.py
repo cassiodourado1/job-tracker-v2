@@ -170,3 +170,24 @@ def test_suspensao_e_atomica_com_run_e_job(pg, monkeypatch, motivo):
     assert _q(pg, "SELECT status FROM crawler.runs")[0]["status"] == "blocked"
     assert _q(pg, "SELECT status FROM crawler.crawl_jobs")[0]["status"] == \
         "blocked"
+
+
+def test_cache_de_datas_do_detalhe(pg):
+    """Gravar e ler o cache: None nao apaga data conhecida e a data das
+    vagas ja gravadas entra no cache sem nova leitura."""
+    from datetime import datetime, timezone
+    from job_crawler import db
+    with pg.cursor() as cur:
+        cur.execute("INSERT INTO crawler.sources (kind, url) VALUES "
+                    "('site-proprio', 'https://empresa-exemplo.example/vagas') "
+                    "RETURNING id")
+        sid = cur.fetchone()["id"]
+    pg.commit()
+    data = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    db.gravar_datas_verificadas(pg, sid, [("https://e.example/a", data),
+                                          ("https://e.example/b", None)])
+    db.gravar_datas_verificadas(pg, sid, [("https://e.example/a", None)])
+    cache = db.datas_conhecidas(pg, sid)
+    assert cache["https://e.example/a"][0] == data
+    assert cache["https://e.example/b"][0] is None
+    assert cache["https://e.example/b"][1] is not None

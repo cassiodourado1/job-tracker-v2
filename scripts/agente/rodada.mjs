@@ -77,7 +77,7 @@ export async function runRound({ api: rawApi, profileId, options, state, today, 
   const onTrackJobs = unseen.filter(onTrack);
   const queue = onTrackJobs.filter((job) => isFresh(job, now));
   await log(
-    `Busca: ${discover.items.length} vagas lidas, ${unseen.length} novas para o agente, ${onTrackJobs.length} no seu perfil pelo título, ${queue.length} publicadas nos últimos ${MAX_AGE_DAYS} dias ou sem data.`,
+    `Busca: ${discover.items.length} vagas lidas, ${unseen.length} novas para o agente, ${onTrackJobs.length} no seu perfil pelo título, ${queue.length} publicadas nos últimos ${MAX_AGE_DAYS} dias (sem data ficam de fora).`,
   );
 
   const summary = { read: discover.items.length, queue: queue.length, found: [], analyses: [], failedSources: discover.failedSources };

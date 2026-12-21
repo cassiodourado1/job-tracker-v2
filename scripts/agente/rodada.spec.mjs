@@ -13,6 +13,7 @@ const JOBS = [
   { url: 'https://vagas.exemplo.example/3', company: 'Empresa Três', title: 'Engenheira React', postedAt: '2026-11-21T10:00:00.000Z', others: [] },
   { url: 'https://vagas.exemplo.example/4', company: 'Empresa Quatro', title: 'Front-end Vue', postedAt: '2026-09-01T10:00:00.000Z' },
   { url: 'https://vagas.exemplo.example/5', company: 'Empresa Cinco', title: 'Desenvolvedor Next.js', postedAt: null },
+  { url: 'https://vagas.exemplo.example/6', company: 'Empresa Seis', title: 'Front-end Angular', postedAt: '2026-11-20T10:00:00.000Z' },
 ];
 
 /** API falsa: registra cada rota chamada e responde como o app. */
@@ -54,10 +55,11 @@ test('o modo padrão salva as vagas filtradas com origem "agente", sem veredito'
   const summary = await run(parseOptions([]), api, state);
 
   const saves = calls.filter((c) => c.path === '/jobs/saved').map((c) => c.body);
-  // Java sai pelo título; a de setembro sai pela idade; sem data entra.
+  // Java sai pelo título; a de setembro sai pela idade; sem data não
+  // entra na seleção automática (continua na busca geral, sem data).
   assert.deepEqual(
     saves.map((s) => s.result.company),
-    ['Empresa Um', 'Empresa Três', 'Empresa Cinco'],
+    ['Empresa Um', 'Empresa Três', 'Empresa Seis'],
   );
   assert.ok(saves.every((s) => s.origin === 'agente'));
   assert.ok(saves.every((s) => !('others' in s.result)));
@@ -73,7 +75,7 @@ test('a mesma vaga com URL diferente não é salva de novo no dia seguinte', asy
   await run(parseOptions(['--top', '10']), api, state);
 
   const saves = calls.filter((c) => c.path === '/jobs/saved').map((c) => c.body.result.company);
-  assert.deepEqual(saves, ['Empresa Três', 'Empresa Cinco']);
+  assert.deepEqual(saves, ['Empresa Três', 'Empresa Seis']);
 });
 
 test('o modo padrão respeita --top e não repete vaga de outro dia', async () => {
@@ -118,4 +120,13 @@ test('com --com-ia, o teto limita a quantidade de análises', async () => {
   await run(parseOptions(['--com-ia', '--teto', '2']), api);
 
   assert.equal(calls.filter((c) => c.path === '/job-fit').length, 2);
+});
+
+test('vaga sem data nunca entra na seleção automática de novidades', async () => {
+  const { api, calls } = fakeApi();
+
+  await run(parseOptions(['--top', '50']), api);
+
+  const saves = calls.filter((c) => c.path === '/jobs/saved').map((c) => c.body.result.company);
+  assert.ok(!saves.includes('Empresa Cinco'));
 });

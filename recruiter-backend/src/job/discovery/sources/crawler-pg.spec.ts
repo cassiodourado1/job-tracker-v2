@@ -80,7 +80,8 @@ describePg('CrawlerSource x crawler.v1_jobs (Postgres real)', () => {
         'active',
         '60 days',
       ],
-      // Sem data de publicacao: fora da janela de recencia.
+      // Sem data de publicacao: entra na busca geral, sem data inventada
+      // (nem last_seen_at, que aqui e de 1 hora atras), depois das datadas.
       [
         'sem-data',
         'Pessoa Desenvolvedora Front-End Estagio',
@@ -142,10 +143,15 @@ describePg('CrawlerSource x crawler.v1_jobs (Postgres real)', () => {
     return new CrawlerSource(scanner(onQuery), { batchSize });
   }
 
-  it('lê a view real e entrega só ativa, recente e do termo buscado', async () => {
+  it('lê a view real e entrega só ativa, recente ou sem data, e do termo buscado', async () => {
     const jobs = await source().fetch({ q: 'front-end' });
 
-    expect(jobs).toHaveLength(1);
+    // Fechada e publicada há 60 dias ficam fora; a sem data entra no fim.
+    expect(jobs.map((job) => job.url)).toEqual([
+      'https://empresa-exemplo.example/vagas?id=1',
+      'https://empresa-exemplo.example/vagas?id=5',
+    ]);
+    expect(jobs[1].postedAt).toBeNull();
     expect(jobs[0]).toMatchObject({
       company: 'Empresa Exemplo',
       title: 'Pessoa Desenvolvedora Front-End Pleno',

@@ -111,13 +111,15 @@ def cmd_discover(args) -> int:
     return 0
 
 
-def _coletar_fonte(client: PoliteClient, fonte: dict) -> ResultadoColeta:
+def _coletar_fonte(client: PoliteClient, fonte: dict,
+                   datas_conhecidas: dict | None = None) -> ResultadoColeta:
     """Normaliza list|ResultadoColeta: list (adaptador de pagina unica
     ou extrator generico) e coleta completa; adaptador paginado que
     bateu no teto sem marcador de fim devolve completa=False."""
     nome = fonte.get("company_name") or fonte["url"]
     if fonte["kind"] in ("site-proprio", "json-ld", "html"):
-        return coletar_site_proprio(client, fonte["url"], nome)
+        return coletar_site_proprio(client, fonte["url"], nome,
+                                    datas_conhecidas)
     adaptador = ADAPTADORES.get(fonte["kind"])
     if adaptador and fonte["kind"] in PAGINADAS:
         resultado = adaptador(client, fonte["url"], nome,
@@ -194,8 +196,9 @@ def _processar_job(conn, client: PoliteClient, job: dict) -> None:
     # Commit proprio: se o processo morrer daqui em diante, o run aberto
     # e fechado como interrompido na proxima rodada.
     run_id = db.iniciar_run(conn, fonte["id"])
+    datas = _datas_conhecidas(conn, fonte)
     try:
-        resultado = _coletar_fonte(client, fonte)
+        resultado = _coletar_fonte(client, fonte, datas)
     except (BlockedError, FalhaTemporaria) as e:
         _registrar_suspensao(conn, fonte, run_id, job, e)
         return
@@ -216,6 +219,22 @@ def _processar_job(conn, client: PoliteClient, job: dict) -> None:
         # (upsert por identidade = mesmo resultado).
         conn.rollback()
         _registrar_falha(conn, fonte, run_id, job, e, fase="gravacao")
+
+
+def _datas_conhecidas(conn, fonte: dict) -> dict:
+    """Cache de datas do detalhe, lido antes da rede e com a transacao
+    fechada. So site proprio busca data no detalhe. Erro de banco aqui
+    so desliga o cache nesta rodada (a coleta segue, com o teto de
+    detalhes por rodada)."""
+    if fonte["kind"] not in ("site-proprio", "json-ld", "html"):
+        return {}
+    try:
+        datas = db.datas_conhecidas(conn, fonte["id"])
+        conn.commit()
+        return datas
+    except psycopg.Error:
+        conn.rollback()
+        return {}
 
 
 def _deve_revalidar(kind: str, resultado: ResultadoColeta) -> bool:
@@ -297,6 +316,9 @@ def _persistir(conn, fonte: dict, run_id: int, job: dict,
         conn, vagas, source_id=fonte["id"], commit=False)
     fechadas_ver = db.aplicar_verificacoes(
         conn, fonte["id"], resultado.verificacoes, commit=False)
+    if resultado.datas_verificadas:
+        db.gravar_datas_verificadas(
+            conn, fonte["id"], resultado.datas_verificadas, commit=False)
     fechadas_exp += fechadas_ver
     if resultado.proxima_pagina is not None:
         # Cursor so anda junto com as vagas gravadas (mesma transacao).
