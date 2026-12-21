@@ -51,9 +51,9 @@ jobs:
 
       - run: npm ci
 
-      # A raiz não tem postinstall: nada compila o packages/shared sozinho.
-      # Os dois apps importam o shared pelo dist/, então ele é compilado
-      # aqui, explicitamente, antes de qualquer lint, tipo, teste ou build.
+      # Os dois apps importam o shared pelo dist/, que não está no repositório.
+      # O `prepare` dele já compila no `npm ci`; o passo explícito garante a
+      # ordem mesmo se isso mudar, antes de qualquer lint, tipo ou teste.
       - name: Shared — build
         run: npm run build:shared
 
