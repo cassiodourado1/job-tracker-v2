@@ -328,6 +328,57 @@ curl -X POST -H 'Content-Type: application/json' \
   'http://127.0.0.1:3333/emails/sync?days=45'
 ```
 
+### Candidatura por email (envio pelo Gmail)
+
+Desligado por padrão. Sem esta configuração o app não envia email nenhum: o
+lote da candidatura roda pelo **simulador**, que marca o item como aceito com
+um identificador `simulado-…` e **não registra a candidatura** como aplicada. A
+tela diz isso. O resto do app (busca, marcação e a candidatura manual) funciona
+igual.
+
+Para ligar o envio real, em `.env` (nunca em Git, nunca em log):
+
+```env
+CANDIDATURA_GMAIL_ENABLED=true
+CANDIDATURA_GMAIL_ACCOUNT=seu-email@gmail.com
+GMAIL_CLIENT_ID=
+GMAIL_CLIENT_SECRET=
+GMAIL_REFRESH_TOKEN=
+```
+
+- `CANDIDATURA_GMAIL_ACCOUNT` tem de ser **igual** ao remetente salvo em
+  *Configurações → Candidaturas por e-mail*. Outra conta faz o envio parar com
+  aviso no log; nada sai.
+- As três credenciais `GMAIL_*` vêm de um cliente OAuth do Google Cloud com o
+  escopo **`https://www.googleapis.com/auth/gmail.send`** (só envio, sem
+  leitura). O refresh token você obtém no fluxo de autorização da sua conta.
+  O app não faz esse login por você.
+- Com a flag ligada e qualquer uma das quatro variáveis faltando, o envio
+  **não cai no simulador**: as vagas ficam na fila, reservadas, até a
+  configuração ser corrigida e o backend reiniciado.
+
+**Para desativar:** antes, espere a fila esvaziar ou cancele o que ainda está
+*Na fila* no lote (cancelar só alcança o que não saiu). Depois troque
+`CANDIDATURA_GMAIL_ENABLED` para `false` (ou apague a linha) e reinicie o
+backend. Com a flag desligada, um item que ainda esteja na fila sai pelo
+simulador e não é enviado de verdade: por isso a ordem importa. Mensagens já
+aceitas pelo Gmail continuam aceitas. Para revogar o acesso de vez, remova o
+refresh token em [Acesso de terceiros](https://myaccount.google.com/permissions)
+e apague as credenciais do `.env`.
+
+**Como lê os resultados:**
+
+- *Aceito*: o Gmail recebeu a mensagem. Aceite não é entrega. Só este caso
+  registra a candidatura como **aplicada**, com a data e o PDF enviado.
+- *Recusado*: o Gmail rejeitou, ou a mensagem nem foi montada. Nada saiu e a
+  vaga volta para revisão.
+- *Resultado incerto*: a conexão caiu depois do envio, ou o processo parou no
+  meio. A reserva continua. **O app nunca reenvia sozinho.** Confira em
+  *Enviados* do Gmail antes de fazer qualquer coisa.
+- *Cancelada com um motivo*: o app reconferiu o anúncio antes de enviar e
+  suspendeu a vaga, porque a instrução mudou, sumiu, passou a bloquear, ou já
+  há candidatura. Nada saiu.
+
 ### Empresas acompanhadas na descoberta
 
 A busca por portais só acha o que casa com os seus termos. Para trazer
