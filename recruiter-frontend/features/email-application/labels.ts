@@ -17,6 +17,7 @@ const REASONS: Record<EmailBlockReason, string> = {
   contato_generico: "O email do anúncio não é para candidatura",
   exclusiva_de_portal: "A candidatura é só pelo portal",
   vaga_encerrada: "A vaga está encerrada",
+  instrucoes_conflitantes: "O anúncio dá instruções contraditórias",
   instrucao_pendente: "O anúncio pede algo que falta na mensagem",
   remetente_ausente: "Falta configurar o remetente",
   variavel_ausente: "Falta preencher no perfil",

@@ -87,6 +87,7 @@ export const emailBlockReasonSchema = z.enum([
   'contato_generico',
   'exclusiva_de_portal',
   'vaga_encerrada',
+  'instrucoes_conflitantes',
   'instrucao_pendente',
   // Sobre a sua configuração.
   'remetente_ausente',

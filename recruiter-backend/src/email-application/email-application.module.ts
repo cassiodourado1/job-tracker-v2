@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { pendingDevScoutKeys } from '../job/discovery/pending-devscout-keys';
 import { ProfileModule } from '../profile/profile.module';
-import { EmailAdSource, UnavailableEmailAdSource } from './email-ad.source';
+import { PrismaService } from '../prisma/prisma.service';
+import { EmailAdSource } from './email-ad.source';
+import { StoredJobEmailAdSource } from './stored-job-ad.source';
 import { EmailBatchController } from './email-batch.controller';
 import { EmailBatchService } from './email-batch.service';
 import { EmailPreviewService } from './email-preview.service';
@@ -25,7 +27,12 @@ import {
     EmailBatchService,
     EmailPreviewService,
     SentHistoryService,
-    { provide: EmailAdSource, useClass: UnavailableEmailAdSource },
+    // Sem fontes confirmadas (M1), o `find` devolve null e a vaga bloqueia.
+    {
+      provide: EmailAdSource,
+      useFactory: (prisma: PrismaService) => new StoredJobEmailAdSource(prisma),
+      inject: [PrismaService],
+    },
     // Embrulhada: a função aceita um diretório, e aqui vale o padrão.
     { provide: PENDING_DEVSCOUT_KEYS, useValue: () => pendingDevScoutKeys() },
   ],
