@@ -11,8 +11,9 @@ Para instalar o projeto, consulte o [README](../README.md).
 
 ## O tour do primeiro acesso
 
-No primeiro acesso, um tour de sete etapas mostra o caminho: perfil, busca,
-filtros, candidaturas, email e resultados. Avance, volte ou pule quando quiser;
+No primeiro acesso, um tour de oito etapas mostra o caminho: perfil, busca,
+filtros, candidaturas, email e resultados. Termina em Vagas, pronto para a
+primeira busca. Avance, volte ou pule quando quiser;
 ele não abre sozinho de novo. Para rever, clique no ícone de **Configurações**,
 no topo, e em **Rever o tour do Job Tracker**.
 

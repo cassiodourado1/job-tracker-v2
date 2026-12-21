@@ -346,6 +346,7 @@ export function JobDiscovery({
 
             <button
               type="button"
+              data-tour="buscar"
               onClick={start}
               disabled={pending}
               aria-busy={pending}

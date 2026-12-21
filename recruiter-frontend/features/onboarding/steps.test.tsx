@@ -79,8 +79,9 @@ const emptyScreens: Record<string, () => React.ReactNode> = {
   ),
 };
 
-it("são sete etapas", () => {
-  expect(TOUR_STEPS).toHaveLength(7);
+it("são oito etapas, e a última deixa a pessoa em Vagas", () => {
+  expect(TOUR_STEPS).toHaveLength(8);
+  expect(TOUR_STEPS.at(-1)?.path).toBe("/vagas");
 });
 
 it.each(TOUR_STEPS.filter((step) => step.path))(

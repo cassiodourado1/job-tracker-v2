@@ -1,8 +1,8 @@
 # Tour guiado do primeiro acesso
 
-Uma camada sobre o app que ensina a jornada em sete etapas: boas-vindas,
-perfil, busca, compatibilidade, organização, candidatura por email e
-resultados. Não muda nenhuma tela, não grava nada no servidor e não usa IA.
+Uma camada sobre o app que ensina a jornada em oito etapas: boas-vindas,
+perfil, busca, compatibilidade, organização, candidatura por email,
+resultados e o primeiro passo em Vagas, onde o tour termina. Não muda nenhuma tela, não grava nada no servidor e não usa IA.
 
 ## Como se comporta
 

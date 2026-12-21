@@ -22,7 +22,7 @@ export interface TourStep {
 export const TOUR_STEPS: readonly TourStep[] = [
   {
     title: "Boas-vindas ao Job Tracker",
-    text: "Aqui você busca vagas de várias fontes num lugar só e acompanha cada candidatura, do envio à resposta. Veja o caminho em sete etapas curtas.",
+    text: "Aqui você busca vagas de várias fontes num lugar só e acompanha cada candidatura, do envio à resposta. Veja o caminho em oito etapas curtas.",
   },
   {
     title: "Prepare seu perfil",
@@ -79,11 +79,18 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     title: "Acompanhe seus resultados",
     text: "Atualize o status em Candidaturas a cada resposta. Os detalhes guardam o histórico, e esta tela mostra quantas avançaram e quanto demora a primeira resposta.",
-    items: [
-      "Para começar: preencha o Currículo, ajuste os Filtros em Vagas e clique em Buscar.",
-      "Para rever este tour, abra as Configurações, no topo da tela.",
-    ],
     path: "/metricas",
     target: "metricas",
+  },
+  {
+    title: "Agora é com você",
+    text: "É aqui que a sua busca começa. Clique em Buscar e salve as vagas que interessarem.",
+    items: [
+      "Ainda não preencheu o Currículo? Comece por ele, para ver a compatibilidade nos cards.",
+      "Vieram vagas fora do seu perfil? Ajuste os Filtros.",
+      "Para rever este tour, abra as Configurações, no topo da tela.",
+    ],
+    path: "/vagas",
+    target: "buscar",
   },
 ];

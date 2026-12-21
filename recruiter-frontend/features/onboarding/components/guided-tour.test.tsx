@@ -60,7 +60,7 @@ describe("GuidedTour", () => {
     expect(screen.getByRole("button", { name: "Próximo" })).toBeTruthy();
   });
 
-  it("avança pelas sete etapas, abre a tela de cada uma e volta", () => {
+  it("avança por todas as etapas, abre a tela de cada uma e volta", () => {
     const { rerender } = render(<GuidedTour hasProfile />);
 
     for (let n = 2; n <= total; n += 1) {
