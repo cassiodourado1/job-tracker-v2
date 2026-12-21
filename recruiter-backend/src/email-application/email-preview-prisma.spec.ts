@@ -4,9 +4,11 @@ import type {
   EmailBatch,
   EmailEvidence,
 } from '@recruit/shared';
+import type { CrawlerJobRow } from '../job/discovery/sources/crawler';
 import { sameJobKey } from '../job/discovery/grouping';
 import type { PrismaService } from '../prisma/prisma.service';
 import { criarBancoDescartavel } from './banco-descartavel';
+import { CrawlerJobEmailAdSource } from './crawler-job-ad.source';
 import type { BancoDescartavel } from './banco-descartavel';
 import { EmailAdSource } from './email-ad.source';
 import type { EmailAd } from './email-ad.source';
@@ -15,6 +17,7 @@ import { EmailPreviewService } from './email-preview.service';
 import { EmailSenderService } from './email-sender.service';
 import { EmailSetupService } from './email-setup.service';
 import { SentHistoryService } from './sent-history.service';
+import { StoredJobEmailAdSource } from './stored-job-ad.source';
 import { SimulatedTransport } from './transport/simulated-transport';
 
 /** Configuração e prévia com Postgres de verdade. Ver email-batch-prisma. */
@@ -186,6 +189,40 @@ describePg('configuração e prévia de candidatura por email', () => {
     );
   });
 
+  it('ensaio no simulador: o mesmo lote não confirma duas vezes, e um novo teste é permitido', async () => {
+    const mine = await configured();
+    // Do jeito que o app liga o simulador (transport-factory): sem registro de
+    // candidatura, então o aceite solta a reserva.
+    const transport = new SimulatedTransport(SENDER, {
+      registersApplication: false,
+    });
+    const sender = new EmailSenderService(prisma, transport, () =>
+      Promise.resolve(null),
+    );
+
+    const batch = await preview(mine, [1]);
+    const queued = await confirm(batch);
+    expect(queued.balance).toEqual({ limit: 10, used: 1, remaining: 9 });
+    await sender.drain();
+
+    // Outra chave de confirmação para o mesmo lote: recusada, nada sai.
+    await expect(confirm(batch)).rejects.toThrow();
+    await sender.drain();
+    expect(transport.sent).toHaveLength(1);
+
+    // Prévia nova é teste deliberado: sai de novo, sem candidatura registrada
+    // e sem gastar o limite do dia.
+    const again = await preview(mine, [1]);
+    expect(again.items[0].state).toBe('pronto');
+    expect(again.balance).toEqual({ limit: 10, used: 0, remaining: 10 });
+    await confirm(again);
+    await sender.drain();
+    expect(transport.sent).toHaveLength(2);
+    expect(
+      await prisma.application.count({ where: { profileId: mine.profileId } }),
+    ).toBe(0);
+  });
+
   it.each<[string, (mine: Configured) => Promise<unknown>]>([
     [
       'modelo',
@@ -309,6 +346,64 @@ describePg('configuração e prévia de candidatura por email', () => {
 
     expect(batch.items[0].body).toMatch(/^Oi, Empresa 1!/);
     expect(batch.items[1].body).toMatch(/^Olá, Empresa 2\./);
+  });
+
+  it('cada vaga sai com o modelo e o currículo escolhidos para ela', async () => {
+    const { profileId, template } = await configured();
+    const english = await setup.uploadFile({
+      profileId,
+      fileName: 'resume.pdf',
+      contentBase64: pdf('english'),
+    });
+    const other = await setup.createTemplate({
+      profileId,
+      name: 'Backend EN',
+      role: 'Backend',
+      language: 'en',
+      subject: 'Application: {job_title}',
+      body: 'Hello, {company}.',
+      resumeFileId: english.id,
+    });
+    putAd(3, {}, { requiredSubject: 'Vaga 3 - Seu nome' });
+    const batch = await previews.preview({
+      profileId,
+      items: [
+        { jobUrl: url(1), templateId: template.id, adjustments: {} },
+        { jobUrl: url(2), templateId: other.id, adjustments: {} },
+        { jobUrl: url(3), templateId: other.id, adjustments: {} },
+      ],
+    });
+
+    expect(batch.items).toMatchObject([
+      {
+        state: 'pronto',
+        subject: 'Candidatura para Pessoa Desenvolvedora',
+        resume: { fileName: 'curriculo.pdf' },
+      },
+      {
+        state: 'pronto',
+        subject: 'Application: Pessoa Desenvolvedora',
+        resume: { fileName: 'resume.pdf' },
+      },
+      { state: 'pronto', subject: 'Vaga 3 - Pessoa Exemplo' },
+    ]);
+    expect(batch.items[1].body).toMatch(/^Hello, Empresa 2\./);
+    await expect(confirm(batch)).resolves.toMatchObject({
+      status: 'confirmado',
+    });
+  });
+
+  it('modelo antigo com chave solta abre na tela e bloqueia a vaga', async () => {
+    const mine = await configured();
+    await prisma.emailTemplate.update({
+      where: { id: mine.template.id },
+      data: { body: 'Olá, {{company}}.' },
+    });
+
+    expect((await setup.setup(mine.profileId)).templates).toHaveLength(1);
+    const batch = await preview(mine, [1]);
+    expect(batch.items[0].state).toBe('bloqueado');
+    expect(reasons(batch)).toEqual(['variavel_malformada']);
   });
 
   it('o mesmo anúncio por dois links conta como repetido', async () => {
@@ -517,5 +612,124 @@ describePg('configuração e prévia de candidatura por email', () => {
       blocks: [{ reason: 'variavel_ausente', detail: 'portfolio' }],
     });
     expect(await prisma.emailBatch.count()).toBe(0);
+  });
+
+  describe('candidatura pela descoberta, sem salvar a vaga', () => {
+    /** Linha SINTÉTICA da staging do crawler. A vaga não está salva. */
+    const linha = (
+      n: number,
+      change: Partial<CrawlerJobRow> = {},
+    ): CrawlerJobRow => ({
+      source_key: 'solides',
+      identity_key: null,
+      external_id: null,
+      canonical_url: url(n),
+      company: `Empresa ${n}`,
+      title: 'Pessoa Desenvolvedora',
+      description: `Envie seu currículo para vagas${n}@empresa.example`,
+      location: null,
+      work_model: null,
+      contract_type: null,
+      seniority: null,
+      salary_min: null,
+      salary_max: null,
+      salary_currency: null,
+      posted_at: null,
+      status: 'active',
+      last_seen_at: new Date().toISOString(),
+      ...change,
+    });
+
+    /** A prévia lendo a staging, como a descoberta faz. */
+    function pelaDescoberta(rows: CrawlerJobRow[]) {
+      return new EmailPreviewService(
+        prisma,
+        batches,
+        new CrawlerJobEmailAdSource(
+          (work) =>
+            work({
+              execute: () => Promise.resolve(),
+              query: () => Promise.resolve(rows),
+            }),
+          new StoredJobEmailAdSource(prisma),
+        ),
+        new SentHistoryService(prisma, () => Promise.resolve(devscout)),
+      );
+    }
+
+    const previewDe = (
+      service: EmailPreviewService,
+      mine: Configured,
+      numbers: number[],
+    ) =>
+      service.preview({
+        profileId: mine.profileId,
+        items: numbers.map((n) => ({
+          jobUrl: url(n),
+          templateId: mine.template.id,
+          adjustments: {},
+        })),
+      });
+
+    it('elegível passa: sai pronta, com o destinatário lido da staging, sem criar vaga', async () => {
+      const mine = await configured();
+      const batch = await previewDe(pelaDescoberta([linha(1)]), mine, [1]);
+
+      expect(batch.items[0]).toMatchObject({
+        state: 'pronto',
+        recipient: 'vagas1@empresa.example',
+        evidence: { sourceUrl: url(1), address: 'vagas1@empresa.example' },
+      });
+      expect(await prisma.job.count()).toBe(0);
+    });
+
+    it('bloqueada não sai: encerrada no crawler, ou fora da staging', async () => {
+      const mine = await configured();
+      const batch = await previewDe(
+        pelaDescoberta([linha(1, { status: 'closed' })]),
+        mine,
+        [1, 2],
+      );
+
+      expect(batch.items.map((item) => item.state)).toEqual([
+        'bloqueado',
+        'bloqueado',
+      ]);
+      expect(reasons(batch, 0)).toEqual(['vaga_encerrada']);
+      expect(reasons(batch, 1)).toEqual(['anuncio_indisponivel']);
+    });
+
+    it('duplicidade bloqueia: o mesmo link já candidatado, mesmo sem salvar', async () => {
+      const mine = await configured();
+      await prisma.application.create({
+        data: {
+          status: 'aplicado',
+          profile: { connect: { id: mine.profileId } },
+          job: {
+            create: {
+              title: 'Pessoa Desenvolvedora',
+              company: 'Empresa 1',
+              url: url(1),
+              source: 'crawler-solides',
+            },
+          },
+        },
+      });
+      const batch = await previewDe(pelaDescoberta([linha(1)]), mine, [1]);
+
+      expect(batch.items[0].state).toBe('bloqueado');
+      expect(reasons(batch)).toEqual(['ja_enviada']);
+    });
+
+    it('duplicidade bloqueia também o que o DevScout enviou', async () => {
+      const mine = await configured();
+      devscout.add(
+        sameJobKey({ company: 'Empresa 2', title: 'Pessoa Desenvolvedora' }),
+      );
+      const batch = await previewDe(pelaDescoberta([linha(2)]), mine, [2]);
+
+      expect(batch.items[0].state).toBe('bloqueado');
+      expect(reasons(batch)).toEqual(['ja_enviada']);
+    });
   });
 });

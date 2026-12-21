@@ -559,6 +559,21 @@ describePg(
       expect(again.items.map((item) => item.state)).toEqual(['pronto']);
     });
 
+    it('ensaio não gasta o teto que o despacho confere', async () => {
+      const { profileId, templateId } = await configured(1);
+      transport = new SimulatedTransport(SENDER, {
+        registersApplication: false,
+      });
+
+      for (const n of [1, 2]) {
+        const batch = await previewOf(profileId, templateId, [n]);
+        await previews.confirm(batch.id, approve(batch));
+        await dispatch.drainFor(profileId);
+      }
+
+      expect(transport.sent).toHaveLength(2);
+    });
+
     it('a ordem de saída é a da confirmação, mesmo com revalidação no caminho', async () => {
       const { profileId } = await sendOf([4, 1, 5]);
 

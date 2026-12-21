@@ -457,6 +457,20 @@ describePg('candidatura por email, da prévia ao envio simulado', () => {
     );
   });
 
+  it('histórico: lista só os lotes do perfil, do mais novo, com o andamento', async () => {
+    const owner = await newProfile();
+    const other = await newProfile();
+    const antigo = await batches.createPreview(owner.id, [draft(owner, 1)]);
+    await batches.createPreview(other.id, [draft(other, 2)]);
+    const novo = await batches.createPreview(owner.id, [draft(owner, 3)]);
+
+    const lista = await batches.listRecent(owner.id);
+
+    expect(lista.map((batch) => batch.id)).toEqual([novo.id, antigo.id]);
+    expect(lista[0].items).toHaveLength(1);
+    expect(await batches.listRecent(other.id)).toHaveLength(1);
+  });
+
   it('dois perfis podem se candidatar à mesma vaga', async () => {
     const { transport, sender } = simulator();
 

@@ -91,6 +91,8 @@ export class DispatchGuard {
         where: {
           profileId,
           state: { in: ['enviando', 'aceito', 'incerto'] },
+          // Aceite do simulador não segura reserva, e não gasta o teto.
+          reservationKey: { not: null },
           sendingAt: { gte: startOfDay(this.now()) },
         },
       }),

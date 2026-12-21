@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { EmailSetup } from "@recruit/shared";
 import * as actions from "@/features/email-application/actions";
 import { EmailSetupPanel } from "./email-setup-panel";
@@ -81,7 +81,7 @@ describe("EmailSetupPanel", () => {
   it("mostra o saldo e o PDF certo de cada modelo", () => {
     show(configured);
 
-    expect(screen.getByText("Saldo de hoje: 7 de 10.")).toBeTruthy();
+    expect(screen.getByText(/Saldo de hoje: 7 de 10\./)).toBeTruthy();
     expect(screen.getByText(/Anexa curriculo\.pdf, versão 2/)).toBeTruthy();
   });
 
@@ -124,7 +124,7 @@ describe("EmailSetupPanel", () => {
       screen.getByRole("button", { name: "Ver com vaga de exemplo" }),
     );
     expect(
-      await screen.findByText("Falta preencher no perfil: {portfolio}"),
+      await screen.findByText("Falta preencher no perfil: link do portfólio"),
     ).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Mensagem"), {
@@ -132,6 +132,34 @@ describe("EmailSetupPanel", () => {
     });
     expect(screen.queryByLabelText("Prévia da mensagem")).toBeNull();
     expect(actions.saveTemplateAction).not.toHaveBeenCalled();
+  });
+
+  it("insere a variável onde está o cursor, sem digitar chaves", () => {
+    show(configured);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Editar Front-end sênior" }),
+    );
+
+    const body = screen.getByLabelText<HTMLTextAreaElement>("Mensagem");
+    const group = within(
+      screen.getByRole("group", { name: "Inserir variável em Mensagem" }),
+    );
+
+    // Sem ter clicado no campo, entra no fim.
+    fireEvent.click(group.getByRole("button", { name: "+ Seu nome" }));
+    expect(body.value).toBe("Olá, {company}.{sender_name}");
+
+    fireEvent.focus(body);
+    body.setSelectionRange(3, 3);
+    fireEvent.click(group.getByRole("button", { name: "+ Cargo da vaga" }));
+    expect(body.value).toBe("Olá{job_title}, {company}.{sender_name}");
+
+    // Link não cabe no assunto, e a tela nem oferece.
+    expect(
+      within(
+        screen.getByRole("group", { name: "Inserir variável em Assunto" }),
+      ).queryByRole("button", { name: "+ Link do GitHub" }),
+    ).toBeNull();
   });
 
   it("apagar pede confirmação", async () => {

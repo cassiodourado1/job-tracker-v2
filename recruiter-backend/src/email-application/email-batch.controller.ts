@@ -60,6 +60,14 @@ export class EmailBatchController {
     return this.batches.cancel(id, input.profileId);
   }
 
+  /** Histórico: os lotes do perfil, do mais novo para o mais antigo. */
+  @Get()
+  list(
+    @Query('profileId', ProfileExistsPipe) profileId: string,
+  ): Promise<EmailBatch[]> {
+    return this.batches.listRecent(profileId);
+  }
+
   @Get(':id')
   findById(
     @Param('id') id: string,

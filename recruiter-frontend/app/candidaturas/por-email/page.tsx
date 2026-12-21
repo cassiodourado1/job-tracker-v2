@@ -1,4 +1,8 @@
-import { EmailSetupPanel, getEmailSetup } from "@/features/email-application";
+import {
+  EmailSetupPanel,
+  getEmailSetup,
+  listEmailBatches,
+} from "@/features/email-application";
 import { getSelectedProfile } from "@/features/profile/current-profile";
 
 export default async function CandidaturasPorEmailPage() {
@@ -9,11 +13,17 @@ export default async function CandidaturasPorEmailPage() {
     return null;
   }
 
+  const [setup, batches] = await Promise.all([
+    getEmailSetup(profile.id),
+    listEmailBatches(profile.id),
+  ]);
+
   return (
     <EmailSetupPanel
       profileId={profile.id}
       profileName={profile.name}
-      setup={await getEmailSetup(profile.id)}
+      setup={setup}
+      batches={batches}
     />
   );
 }

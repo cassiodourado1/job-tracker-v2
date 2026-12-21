@@ -185,6 +185,15 @@ export async function cancelEmailBatch(
   );
 }
 
+/** Os lotes mais recentes do perfil, do mais novo para o mais antigo. */
+export async function listEmailBatches(
+  profileId: string,
+): Promise<EmailBatch[]> {
+  return emailBatchSchema
+    .array()
+    .parse(await request(`?${owner(profileId)}`, undefined, BATCHES));
+}
+
 export async function getEmailBatch(
   id: string,
   profileId: string,

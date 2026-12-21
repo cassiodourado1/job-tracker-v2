@@ -1,5 +1,6 @@
 import Link from "next/link";
-import type { EmailSetup } from "@recruit/shared";
+import type { EmailBatch, EmailSetup } from "@recruit/shared";
+import { BatchHistory } from "@/features/email-application/components/batch-history";
 import { ResumeFiles } from "@/features/email-application/components/resume-files";
 import { SettingsForm } from "@/features/email-application/components/settings-form";
 import { TemplateList } from "@/features/email-application/components/template-list";
@@ -8,10 +9,13 @@ export function EmailSetupPanel({
   profileId,
   profileName,
   setup,
+  batches = [],
 }: {
   profileId: string;
   profileName: string;
   setup: EmailSetup;
+  /** Os lotes recentes, para o histórico. */
+  batches?: EmailBatch[];
 }) {
   return (
     // `key`: trocar de perfil recomeça os formulários. Sem ela o texto
@@ -26,8 +30,12 @@ export function EmailSetupPanel({
         </Link>
         <h1 className="text-3xl font-semibold">Candidaturas por email</h1>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Prepare o remetente, os PDFs e os modelos. O envio ainda não existe
-          no app: nada nesta tela manda mensagem.
+          Prepare o remetente, os PDFs e os modelos por função e idioma. Nada
+          nesta tela manda mensagem: a candidatura parte das vagas marcadas, em{" "}
+          <Link href="/vagas" className="underline underline-offset-4">
+            Vagas
+          </Link>
+          , depois da sua revisão.
         </p>
       </div>
 
@@ -43,6 +51,7 @@ export function EmailSetupPanel({
         templates={setup.templates}
         files={setup.resumeFiles}
       />
+      <BatchHistory batches={batches} />
     </div>
   );
 }

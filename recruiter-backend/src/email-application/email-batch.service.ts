@@ -222,7 +222,28 @@ export class EmailBatchService {
       await dailyBalance(this.prisma, profileId),
     );
   }
+
+  /**
+   * Os lotes mais recentes do perfil, com o andamento de cada item. É o que
+   * sobra para consultar depois: o diálogo de envio só mostra o lote aberto.
+   */
+  async listRecent(profileId: string): Promise<EmailBatch[]> {
+    const [rows, balance] = await Promise.all([
+      this.prisma.emailBatch.findMany({
+        where: { profileId },
+        include: batchInclude,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: RECENT_BATCHES,
+      }),
+      dailyBalance(this.prisma, profileId),
+    ]);
+
+    return rows.map((row) => toBatchDto(row, balance));
+  }
 }
+
+/** Quantos lotes a tela de histórico mostra. */
+export const RECENT_BATCHES = 20;
 
 /**
  * Trava as decisões de envio de um perfil até o fim da transação.
@@ -247,7 +268,12 @@ function reservationKeyOf(profileId: string, jobUrl: string): string {
   return `${profileId} ${jobUrl}`;
 }
 
-/** Sem configuração o teto é zero: nada sai sem você ter dito quanto pode. */
+/**
+ * Sem configuração o teto é zero: nada sai sem você ter dito quanto pode.
+ *
+ * Conta quem segura a reserva. O aceite do simulador a devolve, então ensaio
+ * não gasta o limite do dia; enquanto está na fila, ainda ocupa lugar nele.
+ */
 export async function dailyBalance(
   tx: Tx,
   profileId: string,
@@ -260,6 +286,7 @@ export async function dailyBalance(
     where: {
       profileId,
       state: { in: RESERVED },
+      reservationKey: { not: null },
       reservedAt: { gte: startOfDay(new Date()) },
     },
   });
