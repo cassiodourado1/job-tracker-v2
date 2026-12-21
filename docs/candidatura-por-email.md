@@ -72,7 +72,10 @@ Ao encerrar uma sessão, atualizar o quadro abaixo com a última evidência conc
 
 | Estado | Tarefa | Branch e commit | Evidência | Próxima ação |
 |---|---|---|---|---|
-| Feito | C1 | `claude/project-thread-kls2kp`, base `80d3562` | Migration aplicada em Postgres 16 descartável, sem diferença para o schema. 18 testes com Prisma real e provedor simulado (duas de cinco vagas, cancelamento, clique duplo, duas instâncias, resposta perdida, processo morto, isolamento por perfil) e 26 de unidade | C3 |
+| Feito | C1 | `claude/project-thread-kls2kp`, base `80d3562` | Migration aplicada em Postgres 16 descartável, sem diferença para o schema. 18 testes com Prisma real e provedor simulado (duas de cinco vagas, cancelamento, clique duplo, duas instâncias, resposta perdida, processo morto, isolamento por perfil) e 26 de unidade | |
+| Feito | C3 | mesma branch | Configuração, modelos, PDF versionado e prévia, na API e na tela `/candidaturas/por-email`. 24 testes com Prisma real (alterações que derrubam a aprovação, duplicidade com DevScout, isolamento por perfil), mais os de unidade e de tela. API e tela conferidas no ar com banco descartável | Conferir à mão o envio de um PDF pela tela |
+| Bloqueado | C2 | | Espera a M1 | Implementar `EmailAdSource` (`email-application/email-ad.source.ts`). Até lá toda vaga sai bloqueada como `anuncio_indisponivel` |
+| Bloqueado | C4 | | Espera a C2 | Rotas de confirmar e cancelar, com `EmailPreviewService.confirm` e `EmailBatchService.cancel`, já testados |
 | Aguardando | M1 | | | Regras e exemplos sintéticos para a C2 |
 
 ## 6. Instruções para iniciar em paralelo

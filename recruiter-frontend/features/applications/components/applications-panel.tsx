@@ -82,14 +82,22 @@ export function ApplicationsPanel({
               : `${applications.length} processos em andamento`}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => show({ mode: "create" })}
-          className="flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-r from-accent to-accent-2 px-4 py-2.5 text-sm font-semibold text-zinc-950 shadow-[0_8px_30px_-8px] shadow-accent/70 transition hover:brightness-110 active:scale-[0.98]"
-        >
-          <IconPlus />
-          Nova candidatura
-        </button>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link
+            href="/candidaturas/por-email"
+            className="text-sm font-medium text-zinc-300 underline underline-offset-4 hover:text-zinc-100"
+          >
+            Configurar por email
+          </Link>
+          <button
+            type="button"
+            onClick={() => show({ mode: "create" })}
+            className="flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-r from-accent to-accent-2 px-4 py-2.5 text-sm font-semibold text-zinc-950 shadow-[0_8px_30px_-8px] shadow-accent/70 transition hover:brightness-110 active:scale-[0.98]"
+          >
+            <IconPlus />
+            Nova candidatura
+          </button>
+        </div>
       </div>
 
       {error && (
