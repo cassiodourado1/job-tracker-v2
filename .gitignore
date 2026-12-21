@@ -27,3 +27,7 @@ npm-debug.log*
 
 # Material de divulgação gerado localmente (PNGs originais e vídeo)
 docs/demo-linkedin/
+
+# Pesquisa de expansão de fontes (lotes, controle, consolidado, backup): tem
+# nomes e URLs reais de empresas e o repositório é público. Fica só local (§7).
+job-crawler/docs/expansao-scape/

@@ -387,3 +387,49 @@ companies:
   - {name: "Craf Tech", url: "https://jobs.quickin.io/craftech/jobs"}
   - {name: "Dynamox", url: "https://dynamox.vagas.solides.com.br"}
   - {name: "Qi Network", url: "https://qinetwork.vagas.solides.com.br"}
+  # Lote 1 (21/12/2026): destinos validados localmente com o adaptador atual.
+  - {name: "Bertholdo", url: "https://bertholdo.vagas.solides.com.br"}
+  - {name: "Agencia Disco", url: "https://www.agenciadisco.com/trabalhe-conosco"}
+  - {name: "Agencia FG", url: "https://agenciafg.trampos.co/"}
+  - {name: "Nuvei", url: "https://apply.workable.com/nuvei/"}
+  # Lotes 1-12 Scape (21/12/2026): pronta_crawler validadas
+  - {name: "Agencia Fire", url: "https://uaifire.com/trabalhe-conosco/"}
+  - {name: "Bold", url: "https://bold.vagas.solides.com.br"}
+  - {name: "Degrau Publicidade", url: "https://vagas.degraupublicidade.com.br/jobs"}
+  - {name: "Ecommerce Objetivo", url: "https://ecommerceobjetivo.com.br/trabalhe-conosco/"}
+  - {name: "Ivoire", url: "https://vempraivoire.vagas.solides.com.br"}
+  - {name: "Komuh", url: "https://vagas.komuh.com/vagas/"}
+  - {name: "Macfor", url: "https://jobs.quickin.io/macfor"}
+  - {name: "Nacao Digital", url: "https://jobs.quickin.io/nacaodigital"}
+  - {name: "Maio Marketing (Smart Audience)", url: "https://maiomarketing.vagas.solides.com.br"}
+  - {name: "Surfe Digital", url: "https://surfedigital.vagas.solides.com.br"}
+  - {name: "Rvops", url: "https://rvops.vagas.solides.com.br"}
+  - {name: "Moldsoft", url: "https://moldsoftecnologia.vagas.solides.com.br"}
+  - {name: "Lume", url: "https://lumecomunicacao.vagas.solides.com.br"}
+  - {name: "Web Estrategica", url: "https://webestrategica.vagas.solides.com.br"}
+  - {name: "OSF Digital", url: "https://osf.digital/career/jobs/"}
+  - {name: "Get Commerce", url: "https://getcommerce.com.br/talentos/"}
+  - {name: "Instabuy", url: "https://www.instabuy.com.br/carreiras"}
+  - {name: "JoomPro", url: "https://apply.workable.com/joom/"}
+  - {name: "KOIN", url: "https://jobs.quickin.io/koin/jobs"}
+  - {name: "Tuna Pagamentos", url: "https://sites.google.com/tuna.uy/vagas"}
+  - {name: "GoBots", url: "https://gobots.vagas.solides.com.br"}
+  - {name: "First Tech", url: "https://firsttechtecnologia.vagas.solides.com.br"}
+  - {name: "WebGlobal (WebPrice)", url: "https://webglobal.com.br/carreiras/vagas/"}
+  - {name: "Estoca", url: "https://jobs.quickin.io/estoca/jobs"}
+  - {name: "Handover", url: "https://oihandover.com/trabalhe-conosco/"}
+  # Expansao Scape grupo 3 (pronta_crawler validadas)
+  - {name: "iGoal", url: "https://igoal.vagas.solides.com.br"}
+  # Expansao Scape grupo 4 (pronta_crawler validadas)
+  - {name: "Supporte Logistica", url: "https://supporte.vagas.solides.com.br"}
+  - {name: "Golfleet", url: "https://golfleet.vagas.solides.com.br"}
+  - {name: "Maxtrack", url: "https://maxtrack.vagas.solides.com.br"}
+  - {name: "Rota Exata", url: "https://rotae.vagas.solides.com.br"}
+  # Expansao Scape grupo 5 (pronta_crawler validadas)
+  - {name: "BotCity", url: "https://jobs.quickin.io/botcity-ec04/"}
+  - {name: "Raro Labs", url: "https://rarolabs.vagas.solides.com.br"}
+  - {name: "Tecnocomp", url: "https://jobs.quickin.io/tecnocomp/jobs"}
+  - {name: "Leads2b", url: "https://leads2b.com/en/company/careers/"}
+  - {name: "Cognitivo.ai", url: "https://cognitivo.ai/vagas/"}
+  - {name: "Distrito AI Factory", url: "https://jobs.quickin.io/distrito/jobs"}
+  - {name: "Portal Telemedicina", url: "https://portaltelemedicina.vagas.solides.com.br"}
