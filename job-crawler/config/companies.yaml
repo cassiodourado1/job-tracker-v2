@@ -387,3 +387,8 @@ companies:
   - {name: "Craf Tech", url: "https://jobs.quickin.io/craftech/jobs"}
   - {name: "Dynamox", url: "https://dynamox.vagas.solides.com.br"}
   - {name: "Qi Network", url: "https://qinetwork.vagas.solides.com.br"}
+  # Lote 1 (21/12/2026): destinos validados localmente com o adaptador atual.
+  - {name: "Bertholdo", url: "https://bertholdo.vagas.solides.com.br"}
+  - {name: "Agencia Disco", url: "https://www.agenciadisco.com/trabalhe-conosco"}
+  - {name: "Agencia FG", url: "https://agenciafg.trampos.co/"}
+  - {name: "Nuvei", url: "https://apply.workable.com/nuvei/"}
