@@ -7,7 +7,7 @@ interface FieldProps {
   required?: boolean;
   autoFocus?: boolean;
   defaultValue?: string;
-  type?: "text" | "url" | "date" | "month" | "email" | "tel";
+  type?: "text" | "url" | "date" | "month" | "email" | "tel" | "number";
   error?: string;
   /** Textarea no lugar do input, para textos longos. */
   multiline?: boolean;

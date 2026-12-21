@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { IconSliders } from "@/components/icons";
 import { MainNav } from "@/components/layout/main-nav";
 
 interface AppShellProps {
@@ -77,6 +79,15 @@ export function AppShell({
                 </span>
               )}
             </div>
+            {/* A única tela de configuração do app, por enquanto. */}
+            <Link
+              href="/candidaturas/por-email"
+              aria-label="Configurações"
+              title="Configurações de candidatura por email: remetente, PDFs e modelos"
+              className="rounded-lg p-1.5 text-zinc-400 transition hover:text-zinc-100"
+            >
+              <IconSliders />
+            </Link>
             <button
               type="button"
               onClick={onSwitch}

@@ -1,6 +1,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../../generated/prisma/client';
-import { CrawlerSource, prismaCrawlerScan } from './crawler';
+import { CrawlerSource, crawlerRowsByUrl, prismaCrawlerScan } from './crawler';
 import {
   criarBancoDeTeste,
   VOLUME_MAX,
@@ -69,6 +69,22 @@ describePg('CrawlerSource via Prisma (Postgres real)', () => {
       'https://legado.example/vaga?id=c',
       'https://legado.example/vaga?id=d',
     ]);
+  }, 60_000);
+
+  it('acha uma vaga só pelo link, e link hostil não executa nada', async () => {
+    const find = (url: string) =>
+      prismaCrawlerScan(prisma)((sql) => crawlerRowsByUrl(sql, url));
+
+    const rows = await find('https://legado.example/vaga?id=a');
+    // A busca é pelo endereço sem a query; quem chama compara o exato.
+    expect(rows.map((row) => row.canonical_url).sort()).toEqual(
+      ['a', 'b', 'c', 'd'].map((id) => `https://legado.example/vaga?id=${id}`),
+    );
+    expect(rows[0]).toHaveProperty('description');
+    expect(await find('https://legado.example/%')).toEqual([]);
+    expect(
+      await find("https://x.example/'); DROP TABLE crawler.staging_jobs; --"),
+    ).toEqual([]);
   }, 60_000);
 
   it('termos com aspas e curingas viajam como parâmetro: nada é executado', async () => {

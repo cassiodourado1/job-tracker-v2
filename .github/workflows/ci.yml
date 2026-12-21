@@ -49,9 +49,13 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      # O postinstall gera o client do Prisma e compila o packages/shared,
-      # que os dois apps importam já compilado.
       - run: npm ci
+
+      # Os dois apps importam o shared pelo dist/, que não está no repositório.
+      # O `prepare` dele já compila no `npm ci`; o passo explícito garante a
+      # ordem mesmo se isso mudar, antes de qualquer lint, tipo ou teste.
+      - name: Shared — build
+        run: npm run build:shared
 
       - name: Backend — lint
         working-directory: recruiter-backend
@@ -69,14 +73,19 @@ jobs:
         working-directory: recruiter-backend
         run: npx jest src/job/discovery/sources/crawler-pg.spec.ts --verbose
 
-      # O spec do Prisma fica fora da suíte padrão: o Prisma 7 carrega o
+      # Os specs `*-prisma` ficam fora da suíte padrão: o Prisma 7 carrega o
       # compilador de consultas em WASM por import() dinâmico, e o Jest só
-      # aceita isso com --experimental-vm-modules. Roda aqui, com o service.
-      - name: Backend — contrato crawler x Prisma
+      # aceita isso com --experimental-vm-modules. Rodam aqui, com o service:
+      # o contrato do crawler e a candidatura por email (reserva, concorrência
+      # e provedor simulado; nenhuma mensagem sai).
+      # O transformIgnorePatterns deixa o Jest transformar @nestjs/config, que
+      # é só ESM: sem ele, prisma.service.ts não carrega e o passo quebra.
+      # Mesmo comando de `npm run test:prisma -w recruiter-backend`.
+      - name: Backend — specs com Prisma de verdade
         working-directory: recruiter-backend
         env:
           NODE_OPTIONS: --experimental-vm-modules
-        run: npx jest --testPathPatterns=crawler-prisma --testPathIgnorePatterns=/node_modules/ --verbose
+        run: npx jest --testPathPatterns=prisma.spec --testPathIgnorePatterns=/node_modules/ --transformIgnorePatterns "/node_modules/(?!@nestjs/config/)" --verbose
 
       - name: Backend — testes
         working-directory: recruiter-backend

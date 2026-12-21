@@ -259,6 +259,29 @@ export function proximoLote(
   >;
 }
 
+/**
+ * As linhas de UM anúncio, abertas ou fechadas. A staging pode guardar o link
+ * com rastreio, barra no fim ou http; a comparação exata, pela forma canônica,
+ * é de quem chama.
+ */
+export async function crawlerRowsByUrl(
+  sql: CrawlerSql,
+  jobUrl: string,
+): Promise<CrawlerJobRow[]> {
+  const bare = `%://${escapeLike(
+    jobUrl.replace(/^https?:\/\//, '').replace(/[?#].*$/, ''),
+  )}`;
+
+  return (await sql.query(
+    `SELECT ${COLUMNS}
+FROM crawler.v1_jobs AS v
+WHERE v.canonical_url ILIKE ANY (
+  ARRAY(SELECT jsonb_array_elements_text($1::jsonb))
+)`,
+    [JSON.stringify([bare, `${bare}/%`, `${bare}?%`, `${bare}#%`])],
+  )) as CrawlerJobRow[];
+}
+
 export interface PercorrerOptions {
   batchSize: number;
   budgetMs: number;

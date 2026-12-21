@@ -5,6 +5,9 @@ import type {
 } from '@recruit/shared';
 import { fold } from './normalize';
 
+/** O anúncio, com o selo já calculado quando quem chama o tem. */
+type Ad = JobSearchResult & { acceptsEmail?: boolean };
+
 /**
  * Junta os anúncios da mesma vaga num card só.
  *
@@ -17,7 +20,7 @@ import { fold } from './normalize';
  * agrupamento roda DEPOIS de tirar o que você já resolveu: se o anúncio da
  * frente foi descartado, o seguinte assume o card em vez de o grupo sumir.
  */
-export function groupSameJob<T extends { job: JobSearchResult }>(
+export function groupSameJob<T extends { job: Ad }>(
   ranked: T[],
 ): (Omit<T, 'job'> & { job: DiscoveredJob })[] {
   const groups = new Map<string, Omit<T, 'job'> & { job: DiscoveredJob }>();
@@ -31,7 +34,14 @@ export function groupSameJob<T extends { job: JobSearchResult }>(
       continue;
     }
 
-    groups.set(key, { ...entry, job: { ...entry.job, others: [] } });
+    groups.set(key, {
+      ...entry,
+      job: {
+        ...entry.job,
+        acceptsEmail: entry.job.acceptsEmail ?? false,
+        others: [],
+      },
+    });
   }
 
   return [...groups.values()];
@@ -43,12 +53,13 @@ export function sameJobKey(
   return `${fold(job.company)}\u0000${fold(job.title)}`;
 }
 
-function toVariant(job: JobSearchResult): JobVariant {
+function toVariant(job: Ad): JobVariant {
   return {
     url: job.url,
     source: job.source,
     location: job.location,
     workModel: job.workModel,
     postedAt: job.postedAt,
+    acceptsEmail: job.acceptsEmail ?? false,
   };
 }

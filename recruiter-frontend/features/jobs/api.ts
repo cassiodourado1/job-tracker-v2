@@ -64,6 +64,7 @@ export async function discoverJobs(params: {
   cursor?: string;
   q?: string;
   expanded?: boolean;
+  emailOnly?: boolean;
   sort?: JobSort;
   drill?: JobDrilldown;
 }): Promise<DiscoverResult> {
@@ -75,6 +76,7 @@ export async function discoverJobs(params: {
   // Só quando ligado: z.coerce.boolean() trata "false" como verdadeiro, então
   // o parâmetro ausente é a única forma segura de dizer "não".
   if (params.expanded) search.set("expanded", "true");
+  if (params.emailOnly) search.set("emailOnly", "true");
 
   for (const [key, value] of Object.entries(params.drill ?? {})) {
     if (value) search.set(key, value);

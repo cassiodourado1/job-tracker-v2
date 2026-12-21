@@ -341,6 +341,11 @@ export const discoverJobsSchema = z.strictObject({
    * acervo numa resposta. Opt-in porque custa segundos.
    */
   expanded: z.coerce.boolean().optional(),
+  /**
+   * Só vagas cujo anúncio pede candidatura por email. No servidor, e não na
+   * tela: são poucas, e filtrar o lote recebido mostraria páginas vazias.
+   */
+  emailOnly: z.coerce.boolean().optional(),
   ...jobDrilldownSchema.shape,
 });
 
@@ -374,6 +379,7 @@ export const jobVariantSchema = z.object({
   location: z.string().nullable(),
   workModel: workModelSchema.nullable(),
   postedAt: z.iso.datetime().nullable(),
+  acceptsEmail: z.boolean().default(false),
 });
 
 export type JobVariant = z.infer<typeof jobVariantSchema>;
@@ -381,6 +387,8 @@ export type JobVariant = z.infer<typeof jobVariantSchema>;
 /** Uma vaga da descoberta, com os outros anúncios dela. */
 export const discoveredJobSchema = jobSearchResultSchema.extend({
   others: z.array(jobVariantSchema),
+  /** O anúncio traz instrução explícita de candidatura por email. */
+  acceptsEmail: z.boolean().default(false),
 });
 
 export type DiscoveredJob = z.infer<typeof discoveredJobSchema>;

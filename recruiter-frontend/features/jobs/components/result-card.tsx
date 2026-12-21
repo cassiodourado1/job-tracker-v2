@@ -18,6 +18,7 @@ import {
 } from "@/features/jobs/components/job-meta";
 import type { JobSearchResult, JobVariant } from "@/features/jobs/types";
 import { openableJobUrl, type Resume } from "@recruit/shared";
+import type { SelectedAd } from "@/features/email-application/selection";
 import { safeExternalUrl } from "@/lib/safe-url";
 
 /**
@@ -38,6 +39,19 @@ export interface SearchResultItem {
    * de propósito: o que se salva é o anúncio do card, exatamente como antes.
    */
   others?: JobVariant[];
+  /** O anúncio pede candidatura por email. Só a descoberta informa. */
+  acceptsEmail?: boolean;
+}
+
+/**
+ * Marcação por ANÚNCIO para a candidatura por email. Só a descoberta liga; em
+ * "Minhas vagas" e na vaga colada por link não há marcação.
+ */
+export interface AdPicker {
+  isPicked: (jobUrl: string) => boolean;
+  onToggle: (ad: SelectedAd) => void;
+  /** Abre a revisão só com este anúncio, sem mexer nos marcados. */
+  onApply: (ad: SelectedAd) => void;
 }
 
 /**
@@ -88,6 +102,7 @@ export function ResultCard({
   item,
   dismissible = false,
   resume = null,
+  picker,
 }: {
   /** Posição na grade, para a cascata de entrada. */
   index?: number;
@@ -103,6 +118,8 @@ export function ResultCard({
    * link, recusar seria recusar a própria escolha.
    */
   dismissible?: boolean;
+  /** Marcação para candidatura por email. Ausente, o card não mostra nada. */
+  picker?: AdPicker;
 }) {
   const { result } = item;
   const others = item.others ?? [];
@@ -228,12 +245,12 @@ export function ResultCard({
       <Tilt className="h-full rounded-2xl">
         <div className="cine-glass flex h-full flex-col gap-3 rounded-2xl p-5">
           <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
               {/* Leva às vagas só desta empresa, com o mesmo recorte que o
                   painel usa — nada é gravado nos filtros. */}
               <Link
                 href={`/vagas?${new URLSearchParams({ empresa: result.company }).toString()}`}
-                className="truncate font-[family-name:var(--font-display)] text-base font-semibold underline-offset-4 transition hover:text-accent hover:underline"
+                className="line-clamp-2 break-words font-[family-name:var(--font-display)] text-base font-semibold underline-offset-4 transition hover:text-accent hover:underline"
                 title={`Ver as vagas de ${result.company}`}
               >
                 {result.company}
@@ -273,7 +290,36 @@ export function ResultCard({
             </span>
           )}
 
-          {others.length > 0 && <OtherPostings others={others} title={result.title} />}
+          {item.acceptsEmail && (
+            <span
+              className="self-start rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+              title="O anúncio pede para enviar o currículo a um endereço de email."
+            >
+              Aceita candidatura por email
+            </span>
+          )}
+
+          {picker && (
+            <PickRow
+              ad={{
+                jobUrl: result.url,
+                company: result.company,
+                title: result.title,
+                source: result.source,
+              }}
+              picker={picker}
+              eligible={item.acceptsEmail === true}
+            />
+          )}
+
+          {others.length > 0 && (
+            <OtherPostings
+              others={others}
+              title={result.title}
+              company={result.company}
+              picker={picker}
+            />
+          )}
 
           {error && (
             <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -287,7 +333,7 @@ export function ResultCard({
               dos botões. */}
           <PostedAt postedAt={result.postedAt} source={result.source} />
 
-          <div className="flex flex-nowrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {portalUrl && (
               <a
                 href={portalUrl}
@@ -371,16 +417,58 @@ export function ResultCard({
 }
 
 /**
+ * Marcar para o lote, em todo card (como antes). Nos que aceitam email, também
+ * a candidatura só a esta vaga. As duas passam pela revisão antes do envio.
+ */
+function PickRow({
+  ad,
+  picker,
+  eligible,
+}: {
+  ad: SelectedAd;
+  picker: AdPicker;
+  eligible: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+      <label className="flex cursor-pointer items-center gap-2">
+        <input
+          type="checkbox"
+          checked={picker.isPicked(ad.jobUrl)}
+          onChange={() => picker.onToggle(ad)}
+          className="size-4 cursor-pointer accent-zinc-900 dark:accent-zinc-100"
+        />
+        Candidatar por email
+      </label>
+      {eligible && (
+        <button
+          type="button"
+          onClick={() => picker.onApply(ad)}
+          className="cursor-pointer font-medium underline underline-offset-4"
+        >
+          Candidatar só a esta vaga
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
  * Os outros anúncios da mesma vaga, fechados por padrão: o card continua do
  * tamanho dos outros, e quem quer se candidatar a mais de um abre a lista.
+ *
+ * `title`: anúncio igual é da mesma vaga, então o nome do link é o mesmo.
  */
-/** `title`: anúncio igual é da mesma vaga, então o nome do link é o mesmo. */
 function OtherPostings({
   others,
   title,
+  company,
+  picker,
 }: {
   others: JobVariant[];
   title: string;
+  company: string;
+  picker?: AdPicker;
 }) {
   return (
     <details className="group text-sm">
@@ -400,6 +488,22 @@ function OtherPostings({
 
           return (
             <li key={other.url} className="flex items-center justify-between gap-2">
+              {picker && (
+                <input
+                  type="checkbox"
+                  aria-label={`Candidatar por email ao anúncio de ${sourceLabel(other.source)}`}
+                  checked={picker.isPicked(other.url)}
+                  onChange={() =>
+                    picker.onToggle({
+                      jobUrl: other.url,
+                      company,
+                      title,
+                      source: other.source,
+                    })
+                  }
+                  className="size-4 shrink-0 cursor-pointer accent-zinc-900 dark:accent-zinc-100"
+                />
+              )}
               <span className="truncate text-xs text-zinc-500 dark:text-zinc-400" title={details.join(" · ")}>
                 {details.join(" · ")}
               </span>
