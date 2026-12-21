@@ -161,6 +161,12 @@ export class EmailSenderService {
    */
   private claim(attemptId: string): Promise<Claimed> {
     return this.prisma.$transaction(async (tx): Promise<Claimed> => {
+      // Uma decisão de saída por remetente, também entre processos. A revalidação
+      // lê o teto de hoje: sem esta trava, duas instâncias leem o mesmo saldo
+      // antes de a outra gravar `enviando` e ultrapassam o teto. Liberada ao
+      // fim da transação.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`candidatura-envio:${this.transport.senderAddress}`}))`;
+
       const [next] = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "EmailBatchItem"
         WHERE "state" = 'na_fila'
@@ -227,6 +233,9 @@ export class EmailSenderService {
           failure: null,
           providerMessageId,
           finishedAt: now,
+          // Sem registro de candidatura (simulador), nada saiu de verdade: a
+          // reserva volta, e a vaga segue disponível para um envio real.
+          ...(!this.transport.registersApplication && { reservationKey: null }),
         },
       });
 

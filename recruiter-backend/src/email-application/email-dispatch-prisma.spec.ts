@@ -255,6 +255,8 @@ describePg(
 
         const items = await itemsOf(profileId);
         expect(items.map((item) => item.state)).toEqual(['aceito', 'aceito']);
+        // Sem candidatura registrada, a vaga não fica presa: a reserva volta.
+        expect(items.map((item) => item.reservationKey)).toEqual([null, null]);
         expect(await prisma.application.count({ where: { profileId } })).toBe(
           0,
         );
@@ -511,6 +513,50 @@ describePg(
 
       expect(slow.sent).toHaveLength(3);
       expect(slow.maxInFlight).toBe(1);
+    });
+
+    it('duas instâncias no mesmo banco não passam do teto diário', async () => {
+      const { profileId, templateId } = await configured(4);
+      const batch = await previewOf(profileId, templateId, [1, 2, 3, 4]);
+      await previews.confirm(batch.id, approve(batch));
+      // Teto baixado depois da confirmação: só 2 podem sair, mesmo com as
+      // duas instâncias disputando a fila ao mesmo tempo.
+      await prisma.emailApplicationSettings.update({
+        where: { profileId },
+        data: { dailyLimit: 2 },
+      });
+      const outraDb = banco.outraInstancia();
+      const segunda = new EmailDispatchService(
+        outraDb,
+        () => transport,
+        ads,
+        new SentHistoryService(outraDb, () => Promise.resolve(devscout)),
+      );
+
+      await Promise.all([
+        dispatch.drainFor(profileId),
+        segunda.drainFor(profileId),
+      ]);
+
+      expect(transport.sent).toHaveLength(2);
+      const items = await itemsOf(profileId);
+      expect(items.filter((item) => item.state === 'aceito')).toHaveLength(2);
+      expect(items.filter((item) => item.state === 'cancelado')).toHaveLength(
+        2,
+      );
+    });
+
+    it('a candidatura simulada libera a vaga: um envio posterior a aceita', async () => {
+      const { profileId, templateId } = await configured();
+      transport = new SimulatedTransport(SENDER, {
+        registersApplication: false,
+      });
+      const first = await previewOf(profileId, templateId, [1]);
+      await previews.confirm(first.id, approve(first));
+      await dispatch.drainFor(profileId);
+
+      const again = await previewOf(profileId, templateId, [1]);
+      expect(again.items.map((item) => item.state)).toEqual(['pronto']);
     });
 
     it('a ordem de saída é a da confirmação, mesmo com revalidação no caminho', async () => {
