@@ -328,12 +328,37 @@ curl -X POST -H 'Content-Type: application/json' \
   'http://127.0.0.1:3333/emails/sync?days=45'
 ```
 
-### Candidatura por email (envio pelo Gmail)
+### Candidatura por email
+
+**Preparar** (ícone de ajustes ao lado do seu nome, *Configurações*):
+
+1. Em **Remetente**, preencha nome, email, assinatura e limite diário.
+2. Em **Currículos em PDF**, guarde um arquivo por versão do currículo.
+3. Em **Modelos de mensagem**, crie um modelo por função e idioma, cada um com
+   o PDF dele. Os botões *+ Empresa*, *+ Cargo da vaga* e os demais inserem a
+   variável no ponto do cursor. **Ver com vaga de exemplo** mostra o resultado.
+
+**Candidatar-se**, em *Vagas → Buscar* (as vagas do crawler precisam de
+`DISCOVERY_CRAWLER_ENABLED=true`):
+
+- O selo **Aceita candidatura por email** aparece quando o anúncio pede
+  currículo num endereço. **Só as que aceitam email** filtra a lista.
+- Marque as vagas e clique em **Revisar e enviar**, ou use **Candidatar só a
+  esta vaga**. Não é preciso salvar a vaga antes. A marcação continua ao
+  filtrar, buscar de novo ou recarregar, até você fechar a aba.
+- Escolha modelo e currículo, para o lote ou por vaga, e confira cada mensagem.
+  Vaga com variável sem valor ou instrução pendente fica bloqueada, com o
+  motivo. O assunto exigido no anúncio vence o do modelo.
+- Nada sai antes de **Enviar**. Os lotes confirmados ficam em *Configurações →
+  Últimos envios*.
+
+#### Envio pelo Gmail
 
 Desligado por padrão. Sem esta configuração o app não envia email nenhum: o
 lote da candidatura roda pelo **simulador**, que marca o item como aceito com
 um identificador `simulado-…` e **não registra a candidatura** como aplicada. A
-tela diz isso. O resto do app (busca, marcação e a candidatura manual) funciona
+tela diz isso. O envio simulado também não gasta o limite do dia e não impede
+testar a mesma vaga de novo, nem se candidatar de verdade depois. O resto do app (busca, marcação e a candidatura manual) funciona
 igual.
 
 Para ligar o envio real, em `.env` (nunca em Git, nunca em log):
@@ -347,7 +372,7 @@ GMAIL_REFRESH_TOKEN=
 ```
 
 - `CANDIDATURA_GMAIL_ACCOUNT` tem de ser **igual** ao remetente salvo em
-  *Configurações → Candidaturas por e-mail*. Outra conta faz o envio parar com
+  *Configurações → Candidaturas por email* (o ícone de ajustes ao lado do seu nome). Outra conta faz o envio parar com
   aviso no log; nada sai.
 - As três credenciais `GMAIL_*` vêm de um cliente OAuth do Google Cloud com o
   escopo **`https://www.googleapis.com/auth/gmail.send`** (só envio, sem
