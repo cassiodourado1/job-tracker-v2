@@ -49,9 +49,13 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      # O postinstall gera o client do Prisma e compila o packages/shared,
-      # que os dois apps importam já compilado.
       - run: npm ci
+
+      # A raiz não tem postinstall: nada compila o packages/shared sozinho.
+      # Os dois apps importam o shared pelo dist/, então ele é compilado
+      # aqui, explicitamente, antes de qualquer lint, tipo, teste ou build.
+      - name: Shared — build
+        run: npm run build:shared
 
       - name: Backend — lint
         working-directory: recruiter-backend
