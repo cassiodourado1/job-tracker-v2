@@ -239,22 +239,24 @@ def gravar_vagas(conn: psycopg.Connection, vagas: list[JobRecord],
                      salary_min=EXCLUDED.salary_min,
                      salary_max=EXCLUDED.salary_max,
                      salary_currency=EXCLUDED.salary_currency,
-                     -- GeekHunter: data relativa ("ha X dias") deslizaria a
-                     -- cada rodada; a primeira data conhecida fica. Demais
-                     -- fontes seguem a regra antiga (fonte manda a data).
-                     -- Data desconhecida (NULL) nunca apaga a conhecida.
+                     -- Recoleta nunca rejuvenesce a vaga. GeekHunter: data
+                     -- relativa ("ha X dias") deslizaria a cada rodada; a
+                     -- primeira data conhecida fica. Demais fontes: fica a
+                     -- MAIS ANTIGA conhecida (LEAST ignora NULL), porque ha
+                     -- site que reescreve datePosted a cada visita. Data
+                     -- desconhecida (NULL) nunca apaga a conhecida.
                      published_at=CASE
                        WHEN EXCLUDED.source = 'crawler:geekhunter'
                        THEN COALESCE(crawler.staging_jobs.published_at,
                                      EXCLUDED.published_at)
-                       ELSE COALESCE(EXCLUDED.published_at,
-                                     crawler.staging_jobs.published_at) END,
+                       ELSE LEAST(EXCLUDED.published_at,
+                                  crawler.staging_jobs.published_at) END,
                      posted_at=CASE
                        WHEN EXCLUDED.source = 'crawler:geekhunter'
                        THEN COALESCE(crawler.staging_jobs.posted_at,
                                      EXCLUDED.posted_at)
-                       ELSE COALESCE(EXCLUDED.posted_at,
-                                     crawler.staging_jobs.posted_at) END,
+                       ELSE LEAST(EXCLUDED.posted_at,
+                                  crawler.staging_jobs.posted_at) END,
                      content_hash=EXCLUDED.content_hash,
                      payload=EXCLUDED.payload
                    RETURNING (xmax = 0) AS inserida""",
@@ -492,7 +494,8 @@ def datas_conhecidas(conn: psycopg.Connection, source_id: int
 def gravar_datas_verificadas(conn: psycopg.Connection, source_id: int,
                              datas, *, commit: bool = True) -> None:
     """Grava o que a rodada leu no detalhe. Data desconhecida (None) nao
-    apaga data conhecida; so renova checked_at."""
+    apaga data conhecida e data mais nova nao substitui a mais antiga
+    (recoleta nunca rejuvenesce); so renova checked_at."""
     with conn.cursor() as cur:
         for url, data in datas:
             cur.execute(
@@ -500,8 +503,8 @@ def gravar_datas_verificadas(conn: psycopg.Connection, source_id: int,
                      (source_id, canonical_url, posted_at, checked_at)
                    VALUES (%s, %s, %s, now())
                    ON CONFLICT (source_id, canonical_url) DO UPDATE SET
-                     posted_at = COALESCE(EXCLUDED.posted_at,
-                                          crawler.datas_detalhe.posted_at),
+                     posted_at = LEAST(EXCLUDED.posted_at,
+                                       crawler.datas_detalhe.posted_at),
                      checked_at = now()""",
                 (source_id, url, data))
     if commit:

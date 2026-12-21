@@ -289,7 +289,7 @@ def test_fonte_carrega_pagina_cursor_e_cursor_minimo_2(pg):
         assert cur.fetchone()["pagina_cursor"] == 2
 
 
-def test_geekhunter_primeira_data_fica_e_outras_fontes_seguem_a_fonte(pg):
+def test_recoleta_nunca_rejuvenesce_a_vaga(pg):
     g = _fonte(pg, "geekhunter", "https://www.geekhunter.com/pt/vagas")
     a = _fonte(pg, "apinfo", "https://www.apinfo.com/apinfo/inc/list4.cfm")
     d1 = datetime(2026, 12, 17, tzinfo=timezone.utc)
@@ -303,12 +303,17 @@ def test_geekhunter_primeira_data_fica_e_outras_fontes_seguem_a_fonte(pg):
         cur.execute("SELECT source_id, published_at FROM crawler.staging_jobs")
         datas = {r["source_id"]: r["published_at"] for r in cur.fetchall()}
     assert datas[g] == d1                 # GeekHunter: primeira data fica
-    assert datas[a] == d2                 # demais: fonte corrige a data
+    assert datas[a] == d1                 # demais: data mais nova nao entra
+    # Correcao para data MAIS ANTIGA entra (a vaga so envelhece).
+    d0 = datetime(2025, 1, 26, tzinfo=timezone.utc)
+    db.gravar_vagas(pg, [_vaga("crawler:apinfo", "a1", d0)], source_id=a)
     # NULL nao apaga a data conhecida em nenhuma fonte
     with pg.cursor() as cur:
-        cur.execute("SELECT published_at FROM crawler.staging_jobs "
+        cur.execute("SELECT published_at, posted_at FROM crawler.staging_jobs "
                     "WHERE source_id=%s", (a,))
-        assert cur.fetchone()["published_at"] == d2
+        linha = cur.fetchone()
+        assert linha["published_at"] == d0
+        assert linha["posted_at"] == d0
 
 
 def test_ausencia_so_fecha_depois_de_tres_rodadas_com_404(pg):

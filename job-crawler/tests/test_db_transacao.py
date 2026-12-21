@@ -187,6 +187,11 @@ def test_cache_de_datas_do_detalhe(pg):
     db.gravar_datas_verificadas(pg, sid, [("https://e.example/a", data),
                                           ("https://e.example/b", None)])
     db.gravar_datas_verificadas(pg, sid, [("https://e.example/a", None)])
+    # Detalhe relido com data mais nova (site reescreve datePosted): fica
+    # a antiga.
+    db.gravar_datas_verificadas(
+        pg, sid, [("https://e.example/a", datetime(2026, 12, 20,
+                                                    tzinfo=timezone.utc))])
     cache = db.datas_conhecidas(pg, sid)
     assert cache["https://e.example/a"][0] == data
     assert cache["https://e.example/b"][0] is None
