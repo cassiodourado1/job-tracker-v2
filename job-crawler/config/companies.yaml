@@ -401,7 +401,7 @@ companies:
   - {name: "Komuh", url: "https://vagas.komuh.com/vagas/"}
   - {name: "Macfor", url: "https://jobs.quickin.io/macfor"}
   - {name: "Nacao Digital", url: "https://jobs.quickin.io/nacaodigital"}
-  - {name: "Smart Audience (Maio Marketing)", url: "https://maiomarketing.vagas.solides.com.br"}
+  - {name: "Maio Marketing (Smart Audience)", url: "https://maiomarketing.vagas.solides.com.br"}
   - {name: "Surfe Digital", url: "https://surfedigital.vagas.solides.com.br"}
   - {name: "Rvops", url: "https://rvops.vagas.solides.com.br"}
   - {name: "Moldsoft", url: "https://moldsoftecnologia.vagas.solides.com.br"}
@@ -415,7 +415,7 @@ companies:
   - {name: "Tuna Pagamentos", url: "https://sites.google.com/tuna.uy/vagas"}
   - {name: "GoBots", url: "https://gobots.vagas.solides.com.br"}
   - {name: "First Tech", url: "https://firsttechtecnologia.vagas.solides.com.br"}
-  - {name: "WebPrice", url: "https://webglobal.com.br/carreiras/vagas/"}
+  - {name: "WebGlobal (WebPrice)", url: "https://webglobal.com.br/carreiras/vagas/"}
   - {name: "Estoca", url: "https://jobs.quickin.io/estoca/jobs"}
   - {name: "Handover", url: "https://oihandover.com/trabalhe-conosco/"}
   # Expansao Scape grupo 3 (pronta_crawler validadas)
