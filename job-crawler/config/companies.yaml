@@ -418,3 +418,18 @@ companies:
   - {name: "WebPrice", url: "https://webglobal.com.br/carreiras/vagas/"}
   - {name: "Estoca", url: "https://jobs.quickin.io/estoca/jobs"}
   - {name: "Handover", url: "https://oihandover.com/trabalhe-conosco/"}
+  # Expansao Scape grupo 3 (pronta_crawler validadas)
+  - {name: "iGoal", url: "https://igoal.vagas.solides.com.br"}
+  # Expansao Scape grupo 4 (pronta_crawler validadas)
+  - {name: "Supporte Logistica", url: "https://supporte.vagas.solides.com.br"}
+  - {name: "Golfleet", url: "https://golfleet.vagas.solides.com.br"}
+  - {name: "Maxtrack", url: "https://maxtrack.vagas.solides.com.br"}
+  - {name: "Rota Exata", url: "https://rotae.vagas.solides.com.br"}
+  # Expansao Scape grupo 5 (pronta_crawler validadas)
+  - {name: "BotCity", url: "https://jobs.quickin.io/botcity-ec04/"}
+  - {name: "Raro Labs", url: "https://rarolabs.vagas.solides.com.br"}
+  - {name: "Tecnocomp", url: "https://jobs.quickin.io/tecnocomp/jobs"}
+  - {name: "Leads2b", url: "https://leads2b.com/en/company/careers/"}
+  - {name: "Cognitivo.ai", url: "https://cognitivo.ai/vagas/"}
+  - {name: "Distrito AI Factory", url: "https://jobs.quickin.io/distrito/jobs"}
+  - {name: "Portal Telemedicina", url: "https://portaltelemedicina.vagas.solides.com.br"}
