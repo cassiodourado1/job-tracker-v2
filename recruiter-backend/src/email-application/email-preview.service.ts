@@ -92,7 +92,7 @@ export class EmailPreviewService {
    * diferente do que foi revisado derruba a aprovação: a mensagem que sai é
    * sempre uma que você viu.
    *
-   * Sem rota HTTP até a C4, que traz a tela de confirmação.
+   * Rota: `POST /application-batches/:id/confirm`, que dispara o envio depois.
    */
   async confirm(
     batchId: string,

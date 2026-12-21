@@ -2,13 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  confirmEmailBatchSchema,
   MAX_RESUME_FILE_BYTES,
+  previewEmailBatchSchema,
   previewTemplateSchema,
   saveEmailSettingsSchema,
   saveEmailTemplateSchema,
   uploadResumeFileSchema,
 } from "@recruit/shared";
 import type {
+  ConfirmEmailBatchInput,
+  EmailBatch,
+  EmailSetup,
+  PreviewEmailBatchInput,
   PreviewTemplateInput,
   SaveEmailSettingsInput,
   SaveEmailTemplateInput,
@@ -17,8 +23,13 @@ import type {
 import type { ZodType } from "zod";
 import { ApiError } from "@/features/profile/api";
 import {
+  cancelEmailBatch,
+  confirmEmailBatch,
   deleteEmailTemplate,
   duplicateEmailTemplate,
+  getEmailBatch,
+  getEmailSetup,
+  previewEmailBatch,
   previewEmailTemplate,
   saveEmailSettings,
   saveEmailTemplate,
@@ -179,4 +190,44 @@ export async function uploadResumeFileAction(
         message: Object.values(result.fieldErrors)[0] ?? result.message,
       }
     : result;
+}
+
+/** Modelos e remetente para a revisão de um lote. Só leitura. */
+export async function loadEmailSetupAction(
+  profileId: string,
+): Promise<ActionResult<EmailSetup>> {
+  return attempt(() => getEmailSetup(profileId));
+}
+
+export async function previewBatchAction(
+  input: PreviewEmailBatchInput,
+): Promise<ActionResult<EmailBatch>> {
+  return run(previewEmailBatchSchema, input, previewEmailBatch);
+}
+
+/**
+ * Confirma o lote revisado. A chave de idempotência vem da tela: repetir o
+ * clique manda a mesma, e o servidor devolve o lote que já está na fila.
+ */
+export async function confirmBatchAction(
+  batchId: string,
+  input: ConfirmEmailBatchInput,
+): Promise<ActionResult<EmailBatch>> {
+  return run(confirmEmailBatchSchema, input, (valid) =>
+    confirmEmailBatch(batchId, valid),
+  );
+}
+
+export async function cancelBatchAction(
+  batchId: string,
+  profileId: string,
+): Promise<ActionResult<EmailBatch>> {
+  return attempt(() => cancelEmailBatch(batchId, profileId));
+}
+
+export async function getBatchAction(
+  batchId: string,
+  profileId: string,
+): Promise<ActionResult<EmailBatch>> {
+  return attempt(() => getEmailBatch(batchId, profileId));
 }

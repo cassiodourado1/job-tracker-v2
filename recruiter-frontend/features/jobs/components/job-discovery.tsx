@@ -21,11 +21,19 @@ import {
 import { JobsTabs } from "@/features/jobs/components/jobs-tabs";
 import {
   ResultCard,
+  type AdPicker,
   type SearchResultItem,
 } from "@/features/jobs/components/result-card";
 import type { DiscoveredJob } from "@/features/jobs/types";
 import { matchByCode, resumeIsFilled } from "@/features/job-fit/match";
 import { saveProfileAction } from "@/features/profile/actions";
+import { BatchReview } from "@/features/email-application/components/batch-review";
+import {
+  addAds,
+  removeAds,
+  toggleAd,
+  type AdSelection,
+} from "@/features/email-application/selection";
 
 /**
  * "Buscar" traz o primeiro lote; os seguintes chegam conforme você rola.
@@ -50,6 +58,8 @@ interface JobDiscoveryProps {
 
 /** Trava contra laço infinito se o cursor parar de avançar por um defeito. */
 const MAX_BATCHES = 25;
+
+const NO_PICKS: AdSelection = new Map();
 
 export function JobDiscovery({
   profileId,
@@ -83,6 +93,25 @@ export function JobDiscovery({
   const [filters, setFilters] = useState(preferences);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [savingFilters, setSavingFilters] = useState(false);
+
+  // Marcação para candidatura por email. Mora aqui e não na lista: paginar,
+  // filtrar ou reordenar troca os cards, e a marcação tem de sobreviver. Vem
+  // com o perfil: trocar de perfil zera, sem efeito que copie estado.
+  const [picks, setPicks] = useState<{ profileId: string; ads: AdSelection }>(
+    { profileId, ads: NO_PICKS },
+  );
+  const [reviewing, setReviewing] = useState(false);
+  const picked: AdSelection =
+    picks.profileId === profileId ? picks.ads : NO_PICKS;
+  const updatePicks = (change: (current: AdSelection) => AdSelection) =>
+    setPicks((previous) => ({
+      profileId,
+      ads: change(previous.profileId === profileId ? previous.ads : NO_PICKS),
+    }));
+  const picker: AdPicker = {
+    isPicked: (jobUrl) => picked.has(jobUrl),
+    onToggle: (ad) => updatePicks((current) => toggleAd(current, ad)),
+  };
 
   // Cursor em ref, não em state: ele muda a cada lote, e como state entraria
   // nas dependências do efeito e dispararia o lote seguinte sozinho — o
@@ -362,6 +391,58 @@ export function JobDiscovery({
         <Status exhausted={exhausted} failed={failed} error={error} />
       </section>
 
+      {(picked.size > 0 || visible.length > 0) && (
+        <section
+          aria-label="Candidatura por email"
+          className="cine-glass flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3 text-sm"
+        >
+          <p role="status" aria-live="polite" className="text-zinc-700 dark:text-zinc-300">
+            {picked.size === 0
+              ? "Nenhuma vaga marcada para candidatura por email."
+              : `${picked.size} ${picked.size === 1 ? "vaga marcada" : "vagas marcadas"} para candidatura por email.`}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                updatePicks((current) =>
+                  addAds(
+                    current,
+                    visible.map(({ result }) => ({
+                      jobUrl: result.url,
+                      company: result.company,
+                      title: result.title,
+                      source: result.source,
+                    })),
+                  ),
+                )
+              }
+              disabled={visible.length === 0}
+              className="cursor-pointer rounded-lg border border-zinc-300 px-3 py-1.5 font-medium transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            >
+              Marcar as {visible.length} desta página
+            </button>
+            {picked.size > 0 && (
+              <button
+                type="button"
+                onClick={() => updatePicks(() => new Map())}
+                className="cursor-pointer rounded-lg px-3 py-1.5 font-medium underline underline-offset-4"
+              >
+                Limpar
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setReviewing(true)}
+              disabled={picked.size === 0}
+              className="cursor-pointer rounded-lg bg-zinc-900 px-3 py-1.5 font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+            >
+              Revisar e enviar
+            </button>
+          </div>
+        </section>
+      )}
+
       <div className="max-w-4xl">
         <ExtractCard profileId={profileId} />
       </div>
@@ -376,6 +457,7 @@ export function JobDiscovery({
               item={item}
               dismissible
               resume={resume}
+              picker={picker}
             />
           ))}
         </ul>
@@ -413,6 +495,16 @@ export function JobDiscovery({
       )}
 
       <div ref={sentinel} aria-hidden className="h-px" />
+
+      {reviewing && (
+        <BatchReview
+          profileId={profileId}
+          ads={[...picked.values()]}
+          onRemove={(urls) => updatePicks((current) => removeAds(current, urls))}
+          onSent={(urls) => updatePicks((current) => removeAds(current, urls))}
+          onClose={() => setReviewing(false)}
+        />
+      )}
 
       <FiltersModal
         open={filtersOpen}

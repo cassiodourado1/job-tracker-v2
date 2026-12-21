@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  emailBatchSchema,
   emailSettingsSchema,
   emailSetupSchema,
   emailTemplateSchema,
@@ -7,9 +8,12 @@ import {
   templatePreviewSchema,
 } from "@recruit/shared";
 import type {
+  ConfirmEmailBatchInput,
+  EmailBatch,
   EmailSettings,
   EmailSetup,
   EmailTemplate,
+  PreviewEmailBatchInput,
   PreviewTemplateInput,
   ResumeFile,
   SaveEmailSettingsInput,
@@ -21,17 +25,23 @@ import { ApiError } from "@/features/profile/api";
 import { env } from "@/lib/env";
 
 const BASE = "/email-application";
+/** Lotes ficam em outro prefixo do Nest: `application-batches`. */
+const BATCHES = "/application-batches";
 
-function call(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`${env.API_URL}${BASE}${path}`, {
+function call(path: string, init?: RequestInit, base = BASE): Promise<Response> {
+  return fetch(`${env.API_URL}${base}${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
     cache: "no-store",
   });
 }
 
-async function request(path: string, init?: RequestInit): Promise<unknown> {
-  const response = await call(path, init);
+async function request(
+  path: string,
+  init?: RequestInit,
+  base = BASE,
+): Promise<unknown> {
+  const response = await call(path, init, base);
   const body: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
@@ -133,4 +143,53 @@ export async function getResumeFileContent(
   );
 
   return response.ok ? response.arrayBuffer() : null;
+}
+
+/** Só prévia: o servidor monta o lote e não reserva nem envia nada. */
+export async function previewEmailBatch(
+  input: PreviewEmailBatchInput,
+): Promise<EmailBatch> {
+  return emailBatchSchema.parse(
+    await request(
+      "/preview",
+      { method: "POST", body: JSON.stringify(input) },
+      BATCHES,
+    ),
+  );
+}
+
+/** Põe na fila. Repetir com a mesma chave devolve o lote que já está lá. */
+export async function confirmEmailBatch(
+  id: string,
+  input: ConfirmEmailBatchInput,
+): Promise<EmailBatch> {
+  return emailBatchSchema.parse(
+    await request(
+      `/${path(id)}/confirm`,
+      { method: "POST", body: JSON.stringify(input) },
+      BATCHES,
+    ),
+  );
+}
+
+export async function cancelEmailBatch(
+  id: string,
+  profileId: string,
+): Promise<EmailBatch> {
+  return emailBatchSchema.parse(
+    await request(
+      `/${path(id)}/cancel`,
+      { method: "POST", body: JSON.stringify({ profileId }) },
+      BATCHES,
+    ),
+  );
+}
+
+export async function getEmailBatch(
+  id: string,
+  profileId: string,
+): Promise<EmailBatch> {
+  return emailBatchSchema.parse(
+    await request(`/${path(id)}?${owner(profileId)}`, undefined, BATCHES),
+  );
 }

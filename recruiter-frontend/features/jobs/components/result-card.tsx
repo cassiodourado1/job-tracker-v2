@@ -18,6 +18,7 @@ import {
 } from "@/features/jobs/components/job-meta";
 import type { JobSearchResult, JobVariant } from "@/features/jobs/types";
 import { openableJobUrl, type Resume } from "@recruit/shared";
+import type { SelectedAd } from "@/features/email-application/selection";
 import { safeExternalUrl } from "@/lib/safe-url";
 
 /**
@@ -38,6 +39,15 @@ export interface SearchResultItem {
    * de propósito: o que se salva é o anúncio do card, exatamente como antes.
    */
   others?: JobVariant[];
+}
+
+/**
+ * Marcação por ANÚNCIO para a candidatura por email. Só a descoberta liga; em
+ * "Minhas vagas" e na vaga colada por link não há marcação.
+ */
+export interface AdPicker {
+  isPicked: (jobUrl: string) => boolean;
+  onToggle: (ad: SelectedAd) => void;
 }
 
 /**
@@ -88,6 +98,7 @@ export function ResultCard({
   item,
   dismissible = false,
   resume = null,
+  picker,
 }: {
   /** Posição na grade, para a cascata de entrada. */
   index?: number;
@@ -103,6 +114,8 @@ export function ResultCard({
    * link, recusar seria recusar a própria escolha.
    */
   dismissible?: boolean;
+  /** Marcação para candidatura por email. Ausente, o card não mostra nada. */
+  picker?: AdPicker;
 }) {
   const { result } = item;
   const others = item.others ?? [];
@@ -273,7 +286,33 @@ export function ResultCard({
             </span>
           )}
 
-          {others.length > 0 && <OtherPostings others={others} title={result.title} />}
+          {picker && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+              <input
+                type="checkbox"
+                checked={picker.isPicked(result.url)}
+                onChange={() =>
+                  picker.onToggle({
+                    jobUrl: result.url,
+                    company: result.company,
+                    title: result.title,
+                    source: result.source,
+                  })
+                }
+                className="size-4 cursor-pointer accent-zinc-900 dark:accent-zinc-100"
+              />
+              Candidatar por email
+            </label>
+          )}
+
+          {others.length > 0 && (
+            <OtherPostings
+              others={others}
+              title={result.title}
+              company={result.company}
+              picker={picker}
+            />
+          )}
 
           {error && (
             <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -378,9 +417,13 @@ export function ResultCard({
 function OtherPostings({
   others,
   title,
+  company,
+  picker,
 }: {
   others: JobVariant[];
   title: string;
+  company: string;
+  picker?: AdPicker;
 }) {
   return (
     <details className="group text-sm">
@@ -400,6 +443,22 @@ function OtherPostings({
 
           return (
             <li key={other.url} className="flex items-center justify-between gap-2">
+              {picker && (
+                <input
+                  type="checkbox"
+                  aria-label={`Candidatar por email ao anúncio de ${sourceLabel(other.source)}`}
+                  checked={picker.isPicked(other.url)}
+                  onChange={() =>
+                    picker.onToggle({
+                      jobUrl: other.url,
+                      company,
+                      title,
+                      source: other.source,
+                    })
+                  }
+                  className="size-4 shrink-0 cursor-pointer accent-zinc-900 dark:accent-zinc-100"
+                />
+              )}
               <span className="truncate text-xs text-zinc-500 dark:text-zinc-400" title={details.join(" · ")}>
                 {details.join(" · ")}
               </span>
