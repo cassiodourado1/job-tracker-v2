@@ -37,7 +37,10 @@ export function MetricsPanel({ metrics }: { metrics: Metrics }) {
       />
 
       {metrics.active === 0 ? (
-        <p className="cine-glass rounded-2xl px-6 py-14 text-center text-sm text-zinc-400">
+        <p
+          data-tour="metricas"
+          className="cine-glass rounded-2xl px-6 py-14 text-center text-sm text-zinc-400"
+        >
           Sem candidaturas ativas. As métricas aparecem quando você registrar a
           primeira.
         </p>
@@ -54,7 +57,10 @@ export function MetricsPanel({ metrics }: { metrics: Metrics }) {
 
           {/* Os números de cabeça, numa faixa só: numa tela larga cabem os
               oito lado a lado, e o olho lê a situação inteira de uma vez. */}
-          <section className="grid grid-cols-2 gap-4 md:grid-cols-4 2xl:grid-cols-8">
+          <section
+            data-tour="metricas"
+            className="grid grid-cols-2 gap-4 md:grid-cols-4 2xl:grid-cols-8"
+          >
             <Tile index={0} label="Ativas" value={metrics.active} />
             <Tile index={1} label="Responderam" value={metrics.answered} hint="saíram de aplicado" />
             {/* Canceladas viram dica, e não um nono quadro: a faixa foi

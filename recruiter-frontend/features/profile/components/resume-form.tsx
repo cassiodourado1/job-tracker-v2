@@ -201,7 +201,10 @@ export function ResumeForm({ profile }: { profile: ProfileDetail }) {
         </div>
       </details>
 
-      <section className="flex flex-col gap-3 border-t border-zinc-200 pt-6 dark:border-zinc-800">
+      <section
+        data-tour="curriculo"
+        className="flex flex-col gap-3 border-t border-zinc-200 pt-6 dark:border-zinc-800"
+      >
         <h2 className="text-sm font-semibold">Dados pessoais</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field

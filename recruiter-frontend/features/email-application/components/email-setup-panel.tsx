@@ -4,6 +4,7 @@ import { BatchHistory } from "@/features/email-application/components/batch-hist
 import { ResumeFiles } from "@/features/email-application/components/resume-files";
 import { SettingsForm } from "@/features/email-application/components/settings-form";
 import { TemplateList } from "@/features/email-application/components/template-list";
+import { RestartTourButton } from "@/features/onboarding";
 
 export function EmailSetupPanel({
   profileId,
@@ -37,6 +38,7 @@ export function EmailSetupPanel({
           </Link>
           , depois da sua revisão.
         </p>
+        <RestartTourButton />
       </div>
 
       <SettingsForm

@@ -269,7 +269,10 @@ export function JobDiscovery({
     <div className="mx-auto flex w-full max-w-[110rem] flex-col gap-4">
       <JobsTabs savedCount={savedCount} />
 
-      <section className="cine-reveal cine-glass flex flex-col gap-3 rounded-2xl p-5">
+      <section
+        data-tour="busca"
+        className="cine-reveal cine-glass flex flex-col gap-3 rounded-2xl p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-1">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -296,6 +299,7 @@ export function JobDiscovery({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              data-tour="filtros"
               onClick={() => setFiltersOpen(true)}
               className="cursor-pointer rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium transition hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
             >

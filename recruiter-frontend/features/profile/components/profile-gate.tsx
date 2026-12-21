@@ -3,6 +3,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
+import { GuidedTour } from "@/features/onboarding";
 import { ProfileModal } from "@/features/profile/components/profile-modal";
 import { setStoredProfileId } from "@/features/profile/use-stored-profile";
 import type { ProfileWithAvatar } from "@/features/profile/types";
@@ -51,6 +52,9 @@ export function ProfileGate({ profiles, selected, children }: ProfileGateProps) 
         onSelect={handleSelect}
         onDismiss={() => setSwitching(false)}
       />
+
+      {/* Depois do modal de perfil: no primeiro acesso abre por cima dele. */}
+      <GuidedTour hasProfile={Boolean(selected)} />
     </>
   );
 }
