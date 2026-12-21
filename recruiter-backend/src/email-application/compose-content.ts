@@ -3,6 +3,7 @@ import {
   EMAIL_VARIABLE_PATTERN,
   emailBodySchema,
   emailSubjectSchema,
+  hasStrayBraces,
   isHeaderSafe,
 } from '@recruit/shared';
 import type {
@@ -43,7 +44,12 @@ export interface ComposedContent {
 }
 
 export function composeContent(input: ContentInput): ComposedContent {
-  const { settings, requiredSubject } = input;
+  const { settings } = input;
+  const required =
+    input.requiredSubject === null
+      ? null
+      : fillRequiredSubject(input.requiredSubject, settings?.senderName);
+  const requiredSubject = required?.subject ?? null;
   const blocks: EmailBlock[] = [];
   const values = valuesFor(input);
   const missing = new Set<string>();
@@ -61,6 +67,11 @@ export function composeContent(input: ContentInput): ComposedContent {
       ? requiredSubject
       : render(input.subject);
 
+  if (required?.pending) {
+    // "Vaga - [sua cidade]": o anúncio pede algo que o app não sabe preencher.
+    blocks.push({ reason: 'instrucao_pendente', detail: 'assunto' });
+  }
+
   if (requiredSubject && !includesText(subject, requiredSubject)) {
     blocks.push({
       reason: 'assunto_exigido_ausente',
@@ -70,6 +81,22 @@ export function composeContent(input: ContentInput): ComposedContent {
 
   const signature = settings?.signature ? render(settings.signature) : '';
   const body = [render(input.body), signature].filter(Boolean).join('\n\n');
+
+  // Conferido no texto do MODELO: chave no nome da empresa é dado, não erro.
+  const templateTexts: [string, string][] = [
+    ['mensagem', input.body],
+    ['assinatura', settings?.signature ?? ''],
+  ];
+
+  if (!requiredSubject || input.subjectAdjusted) {
+    templateTexts.unshift(['assunto', input.subject]);
+  }
+
+  for (const [where, text] of templateTexts) {
+    if (hasStrayBraces(text)) {
+      blocks.push({ reason: 'variavel_malformada', detail: where });
+    }
+  }
 
   for (const name of missing) {
     // Nome de quem envia falta só sem remetente, que já é um bloqueio.
@@ -90,11 +117,46 @@ export function composeContent(input: ContentInput): ComposedContent {
   return { subject, body, blocks };
 }
 
+/** "Seu nome", "[Nome]", "(your name)": o anúncio pede o nome de quem envia. */
+const NAME_WORDS =
+  "(?:seu|teu) nome(?: completo)?|nome completo|nome d[oa](?:\\(a\\))? candidat[oa](?:\\(a\\))?|your (?:full )?name|full name|candidate(?:'s)? name|(?:tu|su) nombre(?: completo)?";
+const NAME_PLACEHOLDER = new RegExp(
+  [
+    `[[{<(]\\s*(?:${NAME_WORDS}|nome|name|nombre)\\s*[\\]}>)]`,
+    `(?<!\\p{L})(?:${NAME_WORDS})(?!\\p{L})`,
+    // "Angular - nome": sozinho no fim, depois de um separador.
+    '(?<=\\s[-–—|/]\\s*)(?:nome|name|nombre)$',
+  ].join('|'),
+  'giu',
+);
+
+/** O que sobra com cara de lacuna a preencher. */
+const PENDING_PLACEHOLDER =
+  /[{}<>]|(?<!\p{L})(?:seu|sua|your)\s+\p{L}|\[\s*(?:cargo|cidade|city|position|role|telefone|phone|pretens[^\]]*)\s*\]/iu;
+
+/**
+ * O assunto exigido, com o seu nome onde o anúncio diz "seu nome". Todo o
+ * resto fica ao pé da letra; outra lacuna não é adivinhada, só acusada.
+ */
+export function fillRequiredSubject(
+  required: string,
+  senderName: string | undefined,
+): { subject: string; pending: boolean } {
+  return {
+    // Função, e não texto: `$&` num nome seria interpretado pelo replace.
+    subject: senderName
+      ? required.replace(NAME_PLACEHOLDER, () => senderName)
+      : required,
+    pending: PENDING_PLACEHOLDER.test(required.replace(NAME_PLACEHOLDER, '')),
+  };
+}
+
 /**
  * Troca cada `{variável}` numa passada só. Com trocas em sequência, uma
  * empresa chamada "{contact_info}" receberia o seu contato no lugar do nome.
  *
- * O que falta fica visível no texto, para a prévia mostrar onde.
+ * O que falta vira uma frase, e não a chave crua: a prévia mostra onde falta
+ * sem mandar `{portfolio}` para a tela. O item segue bloqueado.
  */
 export function renderTemplate(
   text: string,
@@ -103,17 +165,29 @@ export function renderTemplate(
 ): string {
   return text
     .replace(/\r\n?/g, '\n')
-    .replace(EMAIL_VARIABLE_PATTERN, (placeholder, name: string) => {
+    .replace(EMAIL_VARIABLE_PATTERN, (_placeholder, name: string) => {
       const value = isVariable(name) ? values[name] : undefined;
 
       if (!value) {
         missing.add(name);
-        return placeholder;
+        return `[falta: ${MISSING_TEXT[name as EmailVariable] ?? name}]`;
       }
 
       return value;
     });
 }
+
+/** Como cada variável aparece numa frase, quando falta. */
+const MISSING_TEXT: Record<EmailVariable, string> = {
+  job_title: 'cargo da vaga',
+  company: 'empresa',
+  sender_name: 'seu nome',
+  contact_info: 'seu email e telefone',
+  whatsapp_link: 'link do WhatsApp',
+  linkedin_link: 'link do LinkedIn',
+  github_link: 'link do GitHub',
+  portfolio: 'link do portfólio',
+};
 
 function isVariable(name: string): name is EmailVariable {
   return (BODY_VARIABLES as readonly string[]).includes(name);

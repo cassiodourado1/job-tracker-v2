@@ -82,8 +82,21 @@ export const INSTRUCTION_WINDOW = 160;
 const ILEGIVEL: unique symbol = Symbol('ilegivel');
 
 const SUBJECT_WORD = /\b(assunto|subject|asunto)\b/;
+// Traço só vale colado à palavra: em "assunto Vaga de QA - 123" ele é parte do
+// assunto, e ler a partir dele daria "123".
 const SUBJECT_CAPTURE =
-  /(?:assunto|subject|asunto)[^:\n"“”'«»]{0,25}?[:\-–—]\s*["“'«]?([^"”'»\n.;]{3,200})/i;
+  /(?:assunto|subject|asunto)(?:[^:\n"“”'«»]{0,25}?:|\s*[-–—])\s*["“'«]?([^"”'»\n.;]{3,200})/i;
+
+/**
+ * "…, assunto Angular", sem dois-pontos. Só vale entre aspas, ou indo até o fim
+ * da frase com toda palavra em maiúscula, número ou ligação: em "assunto
+ * indicado no edital" e "assunto Angular e aguarde" o fim do assunto é um
+ * palpite, e palpite bloqueia.
+ */
+const SUBJECT_QUOTED =
+  /(?:assunto|subject|asunto)\s+["“'«]([^"”'»\n]{3,200})["”'»]/i;
+const SUBJECT_BARE =
+  /(?:[Aa]ssunto|ASSUNTO|[Ss]ubject|SUBJECT|[Aa]sunto|ASUNTO)\s+([\p{Lu}\d[#][^\s,;:]*(?:\s+(?:[\p{Lu}\d[#(][^\s,;:]*|de|da|do|nome|name|nombre|completo|[-–—|/]))*)$/u;
 
 const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 
@@ -253,7 +266,10 @@ function requiredSubjectNear(
   }
 
   for (const sentence of window) {
-    const match = SUBJECT_CAPTURE.exec(sentence.text);
+    const match =
+      SUBJECT_CAPTURE.exec(sentence.text) ??
+      SUBJECT_QUOTED.exec(sentence.text) ??
+      SUBJECT_BARE.exec(sentence.text);
 
     if (match) {
       const parsed = emailSubjectSchema.safeParse(

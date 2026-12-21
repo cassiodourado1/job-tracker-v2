@@ -5,7 +5,6 @@ import Link from "next/link";
 import type {
   EmailBatch,
   EmailBatchItem,
-  EmailItemState,
   EmailSetup,
 } from "@recruit/shared";
 import {
@@ -15,7 +14,12 @@ import {
   loadEmailSetupAction,
   previewBatchAction,
 } from "@/features/email-application/actions";
-import { LANGUAGE_LABELS, blockText } from "@/features/email-application/labels";
+import {
+  blockText,
+  progressText,
+  stateText,
+  templateSummary,
+} from "@/features/email-application/labels";
 import type { SelectedAd } from "@/features/email-application/selection";
 
 /** Quanto o andamento do lote é consultado enquanto a fila anda. */
@@ -48,6 +52,10 @@ export function BatchReview({
   const [setup, setSetup] = useState<EmailSetup | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
   const [templateId, setTemplateId] = useState<string | null>(null);
+  /** O que você trocou em cada vaga, por link. O resto segue o lote. */
+  const [exceptions, setExceptions] = useState<Record<string, AdChoice>>({});
+  /** Currículo do lote. Vazio: cada modelo leva o PDF dele. */
+  const [resumeFileId, setResumeFileId] = useState("");
   const [batch, setBatch] = useState<EmailBatch | null>(null);
   // Uma chave por prévia: o clique repetido em "Enviar" reencontra o mesmo
   // lote no servidor, e uma prévia nova não herda a chave de outra.
@@ -115,6 +123,20 @@ export function BatchReview({
   const noTemplate = setup !== null && setup.templates.length === 0;
   const setupReady = !noSender && !noTemplate && setup !== null;
 
+  const templateOptions = (setup?.templates ?? []).map((option) => ({
+    id: option.id,
+    text: templateSummary(option, setup?.resumeFiles ?? []),
+  }));
+  const fileOptions = (setup?.resumeFiles ?? []).map((file) => ({
+    id: file.id,
+    text: `${file.fileName} (v${file.version})`,
+  }));
+  const setException = (jobUrl: string, change: AdChoice) =>
+    setExceptions((current) => ({
+      ...current,
+      [jobUrl]: { ...current[jobUrl], ...change },
+    }));
+
   const preview = () => {
     if (!templateId || ads.length === 0) {
       return;
@@ -126,11 +148,16 @@ export function BatchReview({
     void (async () => {
       const outcome = await previewBatchAction({
         profileId,
-        items: ads.map((ad) => ({
-          jobUrl: ad.jobUrl,
-          templateId,
-          adjustments: {},
-        })),
+        items: ads.map((ad) => {
+          const own = exceptions[ad.jobUrl];
+          const file = own?.resumeFileId || resumeFileId;
+
+          return {
+            jobUrl: ad.jobUrl,
+            templateId: own?.templateId || templateId,
+            adjustments: file ? { resumeFileId: file } : {},
+          };
+        }),
       });
 
       setBusy(false);
@@ -208,6 +235,9 @@ export function BatchReview({
     setIdempotencyKey(null);
   };
 
+  const templateName = (item: EmailBatchItem) =>
+    setup?.templates.find(({ id }) => id === item.templateId)?.name ?? null;
+
   const balance = batch?.balance ?? null;
   const overBalance = balance !== null && ready.length > balance.remaining;
 
@@ -231,7 +261,8 @@ export function BatchReview({
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Envio simulado: nenhuma mensagem sai deste computador. Nada é
-              enviado antes do botão de envio.
+              enviado antes do botão de envio, e o simulado não gasta o limite
+              do dia.
             </p>
           </div>
           <button
@@ -273,30 +304,74 @@ export function BatchReview({
         {setup !== null && setupReady && !batch && (
           <section aria-labelledby="batch-pick-title" className="flex flex-col gap-3">
             <h3 id="batch-pick-title" className="text-sm font-semibold">
-              Escolha o modelo
+              Escolha o modelo e o currículo
             </h3>
             <label className="flex flex-col gap-1 text-sm">
-              Modelo de mensagem
+              Modelo do lote
               <select
                 value={templateId ?? ""}
                 onChange={(event) => setTemplateId(event.target.value)}
                 disabled={busy}
                 className="rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
               >
-                {setup.templates.map((option) => (
-                  <option key={option.id} value={option.id} className="text-zinc-900">
-                    {option.name} · {option.role} · {LANGUAGE_LABELS[option.language]}
+                {templateOptions.map(({ id, text }) => (
+                  <option key={id} value={id} className="text-zinc-900">
+                    {text}
                   </option>
                 ))}
               </select>
             </label>
+            {fileOptions.length > 0 && (
+              <label className="flex flex-col gap-1 text-sm">
+                Currículo do lote
+                <select
+                  value={resumeFileId}
+                  onChange={(event) => setResumeFileId(event.target.value)}
+                  disabled={busy}
+                  className="rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+                >
+                  <option value="" className="text-zinc-900">
+                    O associado a cada modelo
+                  </option>
+                  {fileOptions.map(({ id, text }) => (
+                    <option key={id} value={id} className="text-zinc-900">
+                      {text}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
             <ul className="flex flex-col gap-1.5 text-sm">
               {ads.map((ad) => (
-                <li key={ad.jobUrl} className="flex items-center justify-between gap-2">
-                  <span className="truncate">
+                <li key={ad.jobUrl} className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0 flex-1 truncate">
                     {ad.company} · {ad.title}
                   </span>
+                  {setup.templates.length > 1 && (
+                    <AdSelect
+                      label={`Modelo para ${ad.company}, ${ad.title}`}
+                      value={exceptions[ad.jobUrl]?.templateId}
+                      fallback="Modelo do lote"
+                      options={templateOptions}
+                      disabled={busy}
+                      onChange={(chosen) =>
+                        setException(ad.jobUrl, { templateId: chosen })
+                      }
+                    />
+                  )}
+                  {setup.resumeFiles.length > 1 && (
+                    <AdSelect
+                      label={`Currículo para ${ad.company}, ${ad.title}`}
+                      value={exceptions[ad.jobUrl]?.resumeFileId}
+                      fallback="Currículo do lote"
+                      options={fileOptions}
+                      disabled={busy}
+                      onChange={(chosen) =>
+                        setException(ad.jobUrl, { resumeFileId: chosen })
+                      }
+                    />
+                  )}
                   <button
                     type="button"
                     onClick={() => onRemove([ad.jobUrl])}
@@ -340,7 +415,12 @@ export function BatchReview({
                 <p className="font-medium">Não saem (ajuste ou tire da seleção):</p>
                 <ul className="flex flex-col gap-1.5">
                   {blocked.map((item) => (
-                    <ItemLine key={item.id} item={item} onRemove={removeOne} />
+                    <ItemLine
+                      key={item.id}
+                      item={item}
+                      templateName={templateName(item)}
+                      onRemove={removeOne}
+                    />
                   ))}
                 </ul>
               </div>
@@ -349,7 +429,12 @@ export function BatchReview({
             {batch.status === "previa" && ready.length > 0 && (
               <ul className="flex flex-col gap-2">
                 {ready.map((item) => (
-                  <ReadyItem key={item.id} item={item} onRemove={removeOne} />
+                  <ReadyItem
+                    key={item.id}
+                    item={item}
+                    templateName={templateName(item)}
+                    onRemove={removeOne}
+                  />
                 ))}
               </ul>
             )}
@@ -391,7 +476,7 @@ export function BatchReview({
                   disabled={busy}
                   className="cursor-pointer text-sm underline underline-offset-4 disabled:opacity-50"
                 >
-                  Ver prévia de novo
+                  Voltar e trocar modelos
                 </button>
               </div>
             )}
@@ -423,8 +508,10 @@ export function BatchReview({
 
         {template && !batch && (
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Modelo: {template.name}. A prévia mostra o texto exato de cada vaga
-            antes de qualquer envio.
+            A prévia mostra o texto exato de cada vaga antes de qualquer envio.{" "}
+            <Link href="/candidaturas/por-email" className="underline">
+              Criar ou editar modelos
+            </Link>
           </p>
         )}
       </div>
@@ -432,43 +519,54 @@ export function BatchReview({
   );
 }
 
-/** Estado do item em português, sem o nome técnico do provedor. */
-const STATE_LABEL: Record<EmailItemState, string> = {
-  bloqueado: "Bloqueada",
-  pronto: "Pronta",
-  na_fila: "Na fila",
-  enviando: "Enviando",
-  aceito: "Enviada",
-  recusado: "Recusada",
-  incerto: "Resultado incerto",
-  cancelado: "Cancelada",
-};
-
-function stateText(item: EmailBatchItem): string {
-  if (item.state === "aceito" && item.providerMessageId?.startsWith("simulado-")) {
-    return "Enviada (simulado)";
-  }
-
-  return STATE_LABEL[item.state];
+/** Escolha própria de uma vaga. Vazio segue o lote. */
+interface AdChoice {
+  templateId?: string;
+  resumeFileId?: string;
 }
 
-function progressText(items: EmailBatchItem[]): string {
-  const count = (state: EmailItemState) =>
-    items.filter((item) => item.state === state).length;
-
-  return [
-    `${count("aceito")} enviada${count("aceito") === 1 ? "" : "s"}`,
-    `${count("na_fila") + count("enviando")} na fila`,
-    `${count("recusado")} recusada${count("recusado") === 1 ? "" : "s"}`,
-    `${count("incerto")} incerta${count("incerto") === 1 ? "" : "s"}`,
-  ].join(" · ");
+function AdSelect({
+  label,
+  value,
+  fallback,
+  options,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  fallback: string;
+  options: { id: string; text: string }[];
+  disabled: boolean;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <select
+      aria-label={label}
+      value={value ?? ""}
+      onChange={(event) => onChange(event.target.value)}
+      disabled={disabled}
+      className="max-w-48 rounded-lg border border-zinc-300 bg-transparent px-2 py-1 text-xs dark:border-zinc-700"
+    >
+      <option value="" className="text-zinc-900">
+        {fallback}
+      </option>
+      {options.map(({ id, text }) => (
+        <option key={id} value={id} className="text-zinc-900">
+          {text}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 function ItemLine({
   item,
+  templateName = null,
   onRemove,
 }: {
   item: EmailBatchItem;
+  templateName?: string | null;
   onRemove: (jobUrl: string) => void;
 }) {
   return (
@@ -489,6 +587,13 @@ function ItemLine({
       {item.failure && (
         <span className="text-xs text-red-600 dark:text-red-400">{item.failure}</span>
       )}
+      {item.state === "bloqueado" && item.subject !== null && (
+        <details className="text-xs">
+          <summary className="cursor-pointer">Ver como ficaria</summary>
+          <MessageLines item={item} templateName={templateName} />
+          <MessageBody item={item} />
+        </details>
+      )}
       {item.state === "bloqueado" && (
         <button
           type="button"
@@ -502,12 +607,53 @@ function ItemLine({
   );
 }
 
+function MessageLines({
+  item,
+  templateName,
+}: {
+  item: EmailBatchItem;
+  templateName: string | null;
+}) {
+  return (
+    <span className="flex flex-col gap-0.5 break-words text-xs text-zinc-600 dark:text-zinc-300">
+      {templateName && <span>Modelo: {templateName}</span>}
+      <span>
+        De:{" "}
+        {item.senderAddress
+          ? `${item.senderName} <${item.senderAddress}>`
+          : "remetente não configurado"}
+      </span>
+      <span>Para: {item.recipient ?? "sem destinatário"}</span>
+      <span>
+        Assunto: {item.subject}
+        {item.evidence?.requiredSubject && " (exigido pelo anúncio)"}
+      </span>
+      <span>
+        Anexo:{" "}
+        {item.resume
+          ? `${item.resume.fileName}, versão ${item.resume.version}`
+          : "nenhum"}
+      </span>
+    </span>
+  );
+}
+
+function MessageBody({ item }: { item: EmailBatchItem }) {
+  return (
+    <pre className="mt-2 whitespace-pre-wrap font-sans text-zinc-700 dark:text-zinc-200">
+      {item.body}
+    </pre>
+  );
+}
+
 /** O que a empresa vai receber, conferível antes do envio. */
 function ReadyItem({
   item,
+  templateName,
   onRemove,
 }: {
   item: EmailBatchItem;
+  templateName: string | null;
   onRemove: (jobUrl: string) => void;
 }) {
   return (
@@ -525,15 +671,10 @@ function ReadyItem({
           tirar
         </button>
       </span>
-      <span className="text-xs text-zinc-600 dark:text-zinc-300">
-        Para: {item.recipient} · Assunto: {item.subject}
-        {item.resume && ` · Anexo: ${item.resume.fileName}`}
-      </span>
+      <MessageLines item={item} templateName={templateName} />
       <details className="text-xs">
         <summary className="cursor-pointer">Ver a mensagem completa</summary>
-        <pre className="mt-2 whitespace-pre-wrap font-sans text-zinc-700 dark:text-zinc-200">
-          {item.body}
-        </pre>
+        <MessageBody item={item} />
       </details>
       {item.evidence && (
         <details className="text-xs">

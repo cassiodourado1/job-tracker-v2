@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { MAX_DAILY_LIMIT } from "@recruit/shared";
+import { BODY_VARIABLES, MAX_DAILY_LIMIT } from "@recruit/shared";
 import type { DailyBalance, EmailSettings } from "@recruit/shared";
 import { Field } from "@/components/field";
 import { saveSettingsAction } from "@/features/email-application/actions";
@@ -13,6 +13,7 @@ import {
   card,
   primaryButton,
 } from "@/features/email-application/components/styles";
+import { VariableField } from "@/features/email-application/components/variable-field";
 
 export function SettingsForm({
   profileId,
@@ -70,7 +71,7 @@ export function SettingsForm({
         </h2>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
           {settings
-            ? `Saldo de hoje: ${balance.remaining} de ${balance.limit}.`
+            ? `Saldo de hoje: ${balance.remaining} de ${balance.limit}. Envio simulado não conta.`
             : "Nenhuma conta é conectada aqui. Estes dados só montam a mensagem."}
         </p>
       </div>
@@ -91,8 +92,9 @@ export function SettingsForm({
             error={errors.senderAddress}
           />
         </div>
-        <Field
+        <VariableField
           label="Assinatura"
+          variables={BODY_VARIABLES}
           multiline
           value={signature}
           onValueChange={setSignature}

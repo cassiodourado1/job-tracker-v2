@@ -26,10 +26,8 @@ import {
   primaryButton,
   secondaryButton,
 } from "@/features/email-application/components/styles";
+import { VariableField } from "@/features/email-application/components/variable-field";
 import { blockText, LANGUAGE_LABELS } from "@/features/email-application/labels";
-
-const braces = (names: readonly string[]) =>
-  names.map((name) => `{${name}}`).join(" ");
 
 /** Criar e editar são o mesmo formulário; `template` nulo é modelo novo. */
 export function TemplateEditor({
@@ -139,23 +137,26 @@ export function TemplateEditor({
           ))}
         </Field>
       </div>
-      <Field
+      <VariableField
         label="Assunto"
+        variables={SUBJECT_VARIABLES}
         value={draft.subject}
         onValueChange={set("subject")}
         error={errors.subject}
       />
-      <Field
+      <VariableField
         label="Mensagem"
+        variables={BODY_VARIABLES}
         multiline
         value={draft.body}
         onValueChange={set("body")}
         error={errors.body}
       />
       <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-        No assunto: {braces(SUBJECT_VARIABLES)}. Na mensagem e na assinatura,
-        também: {braces(BODY_VARIABLES.slice(SUBJECT_VARIABLES.length))}. Os
-        contatos e links vêm da tela Currículo.
+        As variáveis são trocadas pelos dados de cada vaga e do seu perfil. Os
+        contatos e links vêm da tela Currículo. Se faltar um valor, a
+        candidatura fica bloqueada em vez de sair incompleta. Quando o anúncio
+        exige um assunto, ele substitui o do modelo.
       </p>
       <Field
         label="PDF anexado"

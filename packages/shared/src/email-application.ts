@@ -92,6 +92,7 @@ export const emailBlockReasonSchema = z.enum([
   // Sobre a sua configuração.
   'remetente_ausente',
   'variavel_ausente',
+  'variavel_malformada',
   'conteudo_invalido',
   'assunto_exigido_ausente',
   'pdf_ausente',

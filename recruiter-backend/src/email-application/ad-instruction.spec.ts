@@ -126,6 +126,38 @@ describe('leitura da instrução de candidatura', () => {
     expect(reading.blocks).toEqual([]);
   });
 
+  it.each([
+    ['Envie CV para vagas@example.org, assunto Angular', 'Angular'],
+    [
+      'Envie CV para vagas@example.org, assunto Vaga de Angular - 123.',
+      'Vaga de Angular - 123',
+    ],
+    [
+      'Envie CV para vagas@example.org, assunto Angular - Seu nome',
+      'Angular - Seu nome',
+    ],
+    [
+      'Envie CV para vagas@example.org com o assunto "vaga angular" até sexta.',
+      'vaga angular',
+    ],
+  ])('lê o assunto sem dois-pontos em %j', (text, subject) => {
+    const reading = readApplicationInstruction(text);
+
+    expect(reading.requiredSubject).toBe(subject);
+    expect(reading.blocks).toEqual([]);
+  });
+
+  it('assunto sem fim claro não é adivinhado', () => {
+    expect(
+      readApplicationInstruction(
+        'Envie CV para vagas@example.org, assunto Angular e aguarde retorno.',
+      ),
+    ).toMatchObject({
+      requiredSubject: null,
+      blocks: [{ reason: 'instrucao_pendente', detail: 'assunto' }],
+    });
+  });
+
   it('assunto citado sem dar para ler pende a instrução', () => {
     const reading = readApplicationInstruction(
       'Envie seu currículo para vagas@empresa.example com o assunto indicado no edital.',

@@ -1,10 +1,15 @@
 import {
   emailSettingsSchema,
+  saveEmailSettingsSchema,
   templateBodySchema,
   templateSubjectSchema,
   uploadResumeFileSchema,
 } from '@recruit/shared';
-import { composeContent, whatsappLink } from './compose-content';
+import {
+  composeContent,
+  fillRequiredSubject,
+  whatsappLink,
+} from './compose-content';
 import type { ContentInput } from './compose-content';
 import { pdfProblem } from './pdf-file';
 
@@ -41,14 +46,24 @@ describe('composeContent', () => {
     });
   });
 
-  it('variável sem valor bloqueia e fica visível no texto', () => {
+  it('variável sem valor bloqueia e vira uma frase, nunca a chave crua', () => {
     const content = composeContent({ ...input, body: 'Código: {github_link}' });
 
-    expect(content.body).toContain('{github_link}');
+    expect(content.body).toContain('Código: [falta: link do GitHub]\n');
+    expect(content.body).not.toContain('{github_link}');
     expect(content.blocks).toEqual([
       { reason: 'variavel_ausente', detail: 'github_link' },
     ]);
   });
+
+  it.each(['{{company}}', '{ company }', '{job-title}', 'Olá {'])(
+    'chave que não é variável bloqueia: %j',
+    (body) => {
+      expect(composeContent({ ...input, body }).blocks).toEqual([
+        { reason: 'variavel_malformada', detail: 'mensagem' },
+      ]);
+    },
+  );
 
   it('sem remetente, bloqueia uma vez só', () => {
     expect(composeContent({ ...input, settings: null }).blocks).toEqual([
@@ -86,7 +101,7 @@ describe('composeContent', () => {
   });
 
   describe('assunto exigido pelo anúncio', () => {
-    const requiredSubject = 'Vaga 123 {company}';
+    const requiredSubject = 'Vaga 123 (Front-end) $&';
 
     it('substitui o do modelo, ao pé da letra', () => {
       const content = composeContent({ ...input, requiredSubject });
@@ -94,6 +109,40 @@ describe('composeContent', () => {
       expect(content.subject).toBe(requiredSubject);
       expect(content.blocks).toEqual([]);
     });
+
+    it('variável no texto do anúncio não é trocada, e bloqueia', () => {
+      const content = composeContent({
+        ...input,
+        requiredSubject: 'Vaga 123 {company}',
+      });
+
+      expect(content.subject).toBe('Vaga 123 {company}');
+      expect(content.blocks).toEqual([
+        { reason: 'instrucao_pendente', detail: 'assunto' },
+      ]);
+    });
+
+    it.each([
+      ['Angular - Seu Nome', 'Angular - Pessoa Exemplo'],
+      ['[Vaga 123] [Nome]', '[Vaga 123] Pessoa Exemplo'],
+      ['Angular - nome', 'Angular - Pessoa Exemplo'],
+      ['Front-end | Nome completo', 'Front-end | Pessoa Exemplo'],
+      ['Angular <your name>', 'Angular Pessoa Exemplo'],
+      ['Nome do(a) candidato(a) - QA', 'Pessoa Exemplo - QA'],
+    ])('põe o seu nome em %j', (required, subject) => {
+      expect(composeContent({ ...input, requiredSubject: required })).toEqual(
+        expect.objectContaining({ subject, blocks: [] }),
+      );
+    });
+
+    it.each(['Angular - [cidade]', 'Angular - sua pretensão', 'QA <código>'])(
+      'não adivinha a lacuna de %j',
+      (required) => {
+        expect(fillRequiredSubject(required, 'Pessoa Exemplo').pending).toBe(
+          true,
+        );
+      },
+    );
 
     it('aceita o seu assunto quando ele contém o exigido', () => {
       const content = composeContent({
@@ -137,6 +186,20 @@ describe('contratos da configuração', () => {
     expect(templateBodySchema.safeParse('Olá {Empresa}').success).toBe(false);
     expect(templateBodySchema.safeParse('{portfolio}').success).toBe(true);
     expect(templateSubjectSchema.safeParse('{portfolio}').success).toBe(false);
+  });
+
+  it('recusa ao salvar chave que não forma variável', () => {
+    expect(templateSubjectSchema.safeParse('{{company}}').success).toBe(false);
+    expect(templateBodySchema.safeParse('Olá, { company }').success).toBe(
+      false,
+    );
+    expect(
+      saveEmailSettingsSchema.safeParse({
+        profileId: 'p',
+        ...input.settings,
+        signature: '{sender-name}',
+      }).success,
+    ).toBe(false);
   });
 
   it('recusa quebra de linha no nome do remetente e teto fora da faixa', () => {

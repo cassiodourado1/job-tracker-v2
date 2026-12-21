@@ -47,6 +47,23 @@ export function variablesIn(text: string): string[] {
   ];
 }
 
+/**
+ * Chave que não faz parte de uma variável: `{{company}}`, `{ company }`,
+ * `{job-title}`. Nada a trocaria, e a empresa receberia o texto cru.
+ */
+export function hasStrayBraces(text: string): boolean {
+  return /[{}]/.test(text.replace(EMAIL_VARIABLE_PATTERN, ''));
+}
+
+function noStrayBraces(text: string, ctx: z.RefinementCtx) {
+  if (hasStrayBraces(text)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Há chaves que não formam uma variável. Use só as da lista',
+    });
+  }
+}
+
 function onlyVariables(allowed: readonly string[], where: string) {
   return (text: string, ctx: z.RefinementCtx) => {
     const wrong = variablesIn(text).filter((name) => !allowed.includes(name));
@@ -68,14 +85,16 @@ export const templateSubjectSchema = z
   .min(1, 'Informe o assunto')
   .max(200, 'Máximo de 200 caracteres')
   .refine(isHeaderSafe, 'O assunto não pode ter quebra de linha')
-  .superRefine(onlyVariables(SUBJECT_VARIABLES, 'no assunto'));
+  .superRefine(onlyVariables(SUBJECT_VARIABLES, 'no assunto'))
+  .superRefine(noStrayBraces);
 
 export const templateBodySchema = z
   .string()
   .trim()
   .min(1, 'Escreva a mensagem')
   .max(8000, 'Máximo de 8.000 caracteres')
-  .superRefine(onlyVariables(BODY_VARIABLES, 'na mensagem'));
+  .superRefine(onlyVariables(BODY_VARIABLES, 'na mensagem'))
+  .superRefine(noStrayBraces);
 
 // ---------------------------------------------------------------------------
 // Remetente
@@ -112,6 +131,9 @@ export type EmailSettings = z.infer<typeof emailSettingsSchema>;
 export const saveEmailSettingsSchema = z.strictObject({
   profileId: z.string().min(1),
   ...emailSettingsSchema.shape,
+  // Só ao salvar: a leitura aceita o que já estava gravado, para a tela abrir
+  // e você poder corrigir. A montagem da mensagem bloqueia do mesmo jeito.
+  signature: emailSettingsSchema.shape.signature.superRefine(noStrayBraces),
 });
 
 export type SaveEmailSettingsInput = z.infer<typeof saveEmailSettingsSchema>;
@@ -184,6 +206,9 @@ const templateFields = {
 export const emailTemplateSchema = z.object({
   id: z.string(),
   ...templateFields,
+  // Modelo gravado antes de uma regra nova tem de abrir para ser corrigido.
+  subject: z.string(),
+  body: z.string(),
   updatedAt: z.iso.datetime(),
 });
 
