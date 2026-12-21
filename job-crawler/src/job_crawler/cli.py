@@ -22,7 +22,7 @@ from .adapters_mais import ADAPTADORES_MAIS
 from .adapters_frente2 import ADAPTADORES_FRENTE2
 from .adapters_novas import ADAPTADORES_NOVAS
 from .adapters_centrais import ADAPTADORES_CENTRAIS
-from .adapters_site import coletar_site_proprio
+from .adapters_site import _enriquecer_datas, coletar_site_proprio
 
 # Fontes que paginam com cursor persistente (pagina_cursor).
 PAGINADAS = {"apinfo", "geekhunter", "github-vagas", "programathor"}
@@ -111,8 +111,33 @@ def cmd_discover(args) -> int:
     return 0
 
 
+# ATS cuja listagem nao traz data mas o detalhe da vaga traz (JSON-LD/meta,
+# conferido em coleta real 21/12/2026): reusam o enriquecimento e o cache de
+# datas do site proprio (que ja faz isso dentro de coletar_site_proprio),
+# com o mesmo teto de detalhes por fonte e rodada. Breezy fica fora: o
+# detalhe nao tem data; o adaptador le a data do /json do board numa
+# requisicao so.
+DATA_NO_DETALHE_ATS = {"enlizt", "teamtailor", "programathor"}
+DATA_NO_DETALHE = {"site-proprio", "json-ld", "html"} | DATA_NO_DETALHE_ATS
+
+
 def _coletar_fonte(client: PoliteClient, fonte: dict,
                    datas_conhecidas: dict | None = None) -> ResultadoColeta:
+    """Coleta a fonte e, nos ATS de DATA_NO_DETALHE_ATS, busca no detalhe a
+    data das vagas que vieram sem data (cache + teto por rodada). Bloqueio
+    no detalhe propaga como na listagem (politica da fonte)."""
+    resultado = _coletar_listagem(client, fonte, datas_conhecidas)
+    if fonte["kind"] in DATA_NO_DETALHE_ATS:
+        datas = _enriquecer_datas(client, resultado.vagas, datas_conhecidas)
+        if datas:
+            resultado = dataclasses.replace(
+                resultado, datas_verificadas=tuple(datas))
+    return resultado
+
+
+def _coletar_listagem(client: PoliteClient, fonte: dict,
+                      datas_conhecidas: dict | None = None
+                      ) -> ResultadoColeta:
     """Normaliza list|ResultadoColeta: list (adaptador de pagina unica
     ou extrator generico) e coleta completa; adaptador paginado que
     bateu no teto sem marcador de fim devolve completa=False."""
@@ -226,7 +251,7 @@ def _datas_conhecidas(conn, fonte: dict) -> dict:
     fechada. So site proprio busca data no detalhe. Erro de banco aqui
     so desliga o cache nesta rodada (a coleta segue, com o teto de
     detalhes por rodada)."""
-    if fonte["kind"] not in ("site-proprio", "json-ld", "html"):
+    if fonte["kind"] not in DATA_NO_DETALHE:
         return {}
     try:
         datas = db.datas_conhecidas(conn, fonte["id"])
