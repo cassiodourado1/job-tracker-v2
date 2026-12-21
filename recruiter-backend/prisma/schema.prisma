@@ -92,6 +92,12 @@ model Profile {
   savedJobs      SavedJob[]
   dismissedJobs  DismissedJob[]
   discoveredJobs DiscoveredJob[]
+
+  emailSettings  EmailApplicationSettings?
+  emailTemplates EmailTemplate[]
+  resumeFiles    ResumeFile[]
+  emailBatches   EmailBatch[]
+  emailItems     EmailBatchItem[]
 }
 
 /// Vaga que este perfil recusou na descoberta.
@@ -449,4 +455,179 @@ model EmailMessage {
   @@unique([profileId, messageId])
   @@index([applicationId])
   @@index([profileId, receivedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Candidatura por email (docs/candidatura-por-email.md)
+// ---------------------------------------------------------------------------
+
+/// Espelha `emailItemStateSchema`. As mudanças permitidas moram no shared
+/// (`EMAIL_ITEM_TRANSITIONS`).
+enum EmailItemState {
+  bloqueado
+  pronto
+  na_fila
+  enviando
+  aceito
+  recusado
+  incerto
+  cancelado
+}
+
+enum EmailBatchStatus {
+  previa
+  confirmado
+  cancelado
+  substituido
+}
+
+enum EmailTemplateLanguage {
+  pt
+  en
+  es
+}
+
+/// Quem assina e quanto pode sair por dia. Uma por perfil, e opcional: sem
+/// ela o app funciona como sempre, só não monta candidatura por email.
+///
+/// Não guarda credencial: senha e token ficam no `.env` (§7).
+model EmailApplicationSettings {
+  profileId     String   @id
+  senderName    String
+  senderAddress String
+  signature     String   @default("")
+  dailyLimit    Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+/// Modelo de mensagem por função e idioma, com o PDF que vai junto.
+model EmailTemplate {
+  id           String                @id @default(cuid())
+  profileId    String
+  name         String
+  /// Função a que o modelo serve, ex.: "Front-end". Texto seu, livre.
+  role         String
+  language     EmailTemplateLanguage
+  subject      String
+  body         String
+  resumeFileId String?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  profile    Profile          @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// NoAction, e não Restrict: também impede apagar um PDF em uso, mas só
+  /// confere no fim do comando, então apagar o perfil inteiro funciona.
+  resumeFile ResumeFile?      @relation(fields: [resumeFileId], references: [id], onDelete: NoAction)
+  items      EmailBatchItem[]
+
+  @@index([profileId, name])
+}
+
+/// O PDF exato, imutável: arquivo novo é versão nova, nunca edição.
+///
+/// Os bytes ficam no banco, e não num caminho em disco, para o arquivo
+/// aprovado viajar com o lote, entrar no mesmo backup e não sumir quando
+/// alguém limpa uma pasta. É diferente de `ResumeVersion`, que guarda o
+/// currículo ESTRUTURADO: daquele não se recupera o PDF que foi anexado.
+model ResumeFile {
+  id        String   @id @default(cuid())
+  profileId String
+  version   Int
+  fileName  String
+  sha256    String
+  sizeBytes Int
+  content   Bytes
+  createdAt DateTime @default(now())
+
+  profile   Profile          @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  templates EmailTemplate[]
+  items     EmailBatchItem[]
+
+  @@unique([profileId, version])
+  @@unique([profileId, sha256])
+}
+
+/// Um lote: o que você marcou, revisou e, talvez, confirmou.
+model EmailBatch {
+  id             String           @id @default(cuid())
+  profileId      String
+  status         EmailBatchStatus @default(previa)
+  /// Impressão digital do conteúdo revisado. A confirmação tem de citá-la.
+  revision       String
+  /// Do clique em confirmar. Única: o clique duplo encontra o primeiro.
+  idempotencyKey String?          @unique
+  confirmedAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  profile Profile          @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  items   EmailBatchItem[]
+
+  @@index([profileId, status, createdAt])
+}
+
+/// Uma mensagem para uma vaga. Guarda o CONTEÚDO aprovado, e não ponteiros
+/// para o modelo ou a configuração: mudar o modelo depois de confirmar não
+/// pode mudar o que sai.
+model EmailBatchItem {
+  id        String         @id @default(cuid())
+  batchId   String
+  /// Repetido do lote para o isolamento por perfil não depender de um join.
+  profileId String
+  position  Int
+  state     EmailItemState
+  /// [{ reason, detail }], validado com Zod na leitura.
+  blocks    Json
+
+  /// Canônica, pela mesma `canonicalJobUrl` de `Job.url`.
+  jobUrl   String
+  company  String
+  title    String
+  /// CONTEÚDO NÃO CONFIÁVEL: trecho do anúncio. Ver seção 5 do CLAUDE.md.
+  evidence Json?
+
+  templateId    String?
+  senderName    String?
+  senderAddress String?
+  recipient     String?
+  subject       String?
+  body          String?
+  resumeFileId  String?
+  /// Conferido contra os bytes na hora de enviar.
+  resumeSha256  String?
+
+  /// `perfil + vaga` enquanto a candidatura está na fila, saindo, aceita ou
+  /// incerta; nula nos outros estados.
+  ///
+  /// É a trava contra envio em dobro, e mora no banco porque duas instâncias
+  /// podem compartilhar o perfil: checar antes de gravar deixaria uma janela.
+  /// NULL não colide no Postgres, então item cancelado ou recusado libera a
+  /// vaga sozinho, sem o índice parcial que o Prisma não expressa.
+  reservationKey String?   @unique
+  /// Quando ocupou o teto do dia.
+  reservedAt     DateTime?
+
+  /// Qual tentativa está com o item. Só quem a tem grava o resultado.
+  attemptId         String?
+  sendingAt         DateTime?
+  finishedAt        DateTime?
+  providerMessageId String?
+  failure           String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  batch      EmailBatch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  profile    Profile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// SetNull: apagar o modelo não apaga o que foi enviado com ele.
+  template   EmailTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  /// NoAction: o PDF enviado é o registro do que a empresa recebeu (§3).
+  resumeFile ResumeFile?    @relation(fields: [resumeFileId], references: [id], onDelete: NoAction)
+
+  @@unique([batchId, jobUrl])
+  @@index([profileId, reservedAt])
+  @@index([state, reservedAt])
 }

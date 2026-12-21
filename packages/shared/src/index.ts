@@ -3,6 +3,7 @@ export * from './application-status';
 export * from './brazil-state';
 export * from './career-history';
 export * from './email';
+export * from './email-application';
 export * from './job';
 export * from './job-extraction';
 export * from './job-fit';

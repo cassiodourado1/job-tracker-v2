@@ -85,7 +85,7 @@
     },
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "crawler-prisma\\.spec\\.ts$"
+      "-prisma\\.spec\\.ts$"
     ],
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
