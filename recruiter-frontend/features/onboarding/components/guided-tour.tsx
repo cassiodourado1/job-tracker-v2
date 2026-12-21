@@ -153,6 +153,31 @@ export function GuidedTour({ hasProfile }: { hasProfile: boolean }) {
     setLayout(null);
   }, []);
 
+  // Esc é um pedido de fechar (`cancel`) seguido do fechamento nativo (`close`),
+  // sem passar por close(). Ouvintes nativos, como nos outros modais do app,
+  // garantem que ele também grave "visto", igual a Pular e Concluir.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+
+    if (!dialog) {
+      return;
+    }
+
+    const dismiss = () => {
+      if (visible) {
+        finish();
+      }
+    };
+
+    dialog.addEventListener("cancel", dismiss);
+    dialog.addEventListener("close", dismiss);
+
+    return () => {
+      dialog.removeEventListener("cancel", dismiss);
+      dialog.removeEventListener("close", dismiss);
+    };
+  }, [visible, finish]);
+
   const goTo = (next: number) => {
     const { path } = TOUR_STEPS[next];
 
@@ -178,13 +203,6 @@ export function GuidedTour({ hasProfile }: { hasProfile: boolean }) {
       aria-labelledby={titleId}
       aria-describedby={textId}
       onKeyDown={onKeyDown}
-      // Só o Esc chega aqui com o tour ainda visível: os botões mudam o estado
-      // antes de o efeito acima fechar o diálogo.
-      onClose={() => {
-        if (visible) {
-          finish();
-        }
-      }}
       className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-transparent"
     >
       {visible && (

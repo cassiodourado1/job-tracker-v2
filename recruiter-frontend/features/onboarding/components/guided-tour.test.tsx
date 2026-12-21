@@ -120,6 +120,25 @@ describe("GuidedTour", () => {
     expect(dialog().open).toBe(false);
   });
 
+  it("Esc de verdade (cancel e close nativos) grava visto e não volta no reload", () => {
+    const first = render(<GuidedTour hasProfile />);
+
+    // O navegador fecha sozinho no Esc: dispara `cancel`, fecha e dispara
+    // `close`, sem passar por close().
+    act(() => {
+      dialog().dispatchEvent(new Event("cancel", { cancelable: true }));
+      dialog().open = false;
+      dialog().dispatchEvent(new Event("close"));
+    });
+
+    expect(window.localStorage.getItem("tour:primeiro-acesso")).toBe("visto");
+    expect(dialog().childElementCount).toBe(0);
+
+    first.unmount();
+    render(<GuidedTour hasProfile />);
+    expect(dialog().open).toBe(false);
+  });
+
   it("reabre do começo pelo botão, mesmo já visto", () => {
     render(
       <>
