@@ -202,6 +202,7 @@ export async function discoverAction(params: {
   cursor?: string;
   q?: string;
   expanded?: boolean;
+  emailOnly?: boolean;
   sort?: JobSort;
   drill?: JobDrilldown;
 }): Promise<DiscoverState> {

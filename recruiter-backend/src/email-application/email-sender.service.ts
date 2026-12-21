@@ -45,6 +45,12 @@ type Claimed =
   | { kind: 'pronto'; item: ClaimedRow & { attemptId: string } };
 
 /**
+ * A revalidação lê o anúncio no crawler, que tem prazo próprio de alguns
+ * segundos: com os 5 s padrão do Prisma, uma leitura lenta derrubaria a fila.
+ */
+const CLAIM_OPTIONS = { timeout: 20_000 };
+
+/**
  * Tira da fila e entrega ao transporte, um item por vez.
  *
  * A ordem é o que importa, e vale para cada item:
@@ -206,7 +212,7 @@ export class EmailSenderService {
       });
 
       return { kind: 'pronto', item: { ...row, attemptId } };
-    });
+    }, CLAIM_OPTIONS);
   }
 
   /**

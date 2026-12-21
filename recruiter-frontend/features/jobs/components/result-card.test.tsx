@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { emptyResume, type JobSearchResult, type Resume } from "@recruit/shared";
 import { ResultCard } from "./result-card";
 
@@ -110,5 +110,51 @@ describe("ResultCard: data de publicação", () => {
 
     expect(screen.getByText("publicada hoje")).toBeTruthy();
     expect(screen.queryByText("Data não informada")).toBeNull();
+  });
+});
+
+describe("ResultCard: candidatura por email", () => {
+  const show = (acceptsEmail: boolean) => {
+    const picker = {
+      isPicked: () => false,
+      onToggle: vi.fn(),
+      onApply: vi.fn(),
+    };
+
+    render(
+      <ResultCard
+        profileId="perfil-exemplo"
+        item={{ result: job([]), saved: false, acceptsEmail }}
+        picker={picker}
+      />,
+    );
+
+    return picker;
+  };
+
+  it("mostra o selo e candidata direto, sem salvar", () => {
+    const picker = show(true);
+
+    expect(screen.getByText("Aceita candidatura por email")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Candidatar só a esta vaga" }),
+    );
+    expect(picker.onApply).toHaveBeenCalledWith({
+      jobUrl: "https://exemplo.example/vaga/1",
+      company: "Empresa Exemplo",
+      title: "Vaga sintética avaliada",
+      source: "github-velrino",
+    });
+    expect(picker.onToggle).not.toHaveBeenCalled();
+  });
+
+  it("o checkbox de marcação continua em todo card; sem selo, sem candidatura direta", () => {
+    const picker = show(false);
+
+    expect(screen.queryByText("Aceita candidatura por email")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Candidatar só a esta vaga" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Candidatar por email" }));
+    expect(picker.onToggle).toHaveBeenCalledTimes(1);
   });
 });

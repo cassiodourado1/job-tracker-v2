@@ -4,6 +4,8 @@ import type { Env } from '../config/env';
 import { pendingDevScoutKeys } from '../job/discovery/pending-devscout-keys';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProfileModule } from '../profile/profile.module';
+import { prismaCrawlerScan } from '../job/discovery/sources/crawler';
+import { CrawlerJobEmailAdSource } from './crawler-job-ad.source';
 import { EmailAdSource } from './email-ad.source';
 import { EmailBatchController } from './email-batch.controller';
 import { EmailBatchService } from './email-batch.service';
@@ -51,11 +53,25 @@ import {
           refreshToken: config.get('GMAIL_REFRESH_TOKEN', { infer: true }),
         }),
     },
-    // Sem fontes confirmadas (M1), o `find` devolve null e a vaga bloqueia.
+    // Fonte fora das confirmadas (M1): o `find` devolve null e a vaga bloqueia.
     {
       provide: EmailAdSource,
-      useFactory: (prisma: PrismaService) => new StoredJobEmailAdSource(prisma),
-      inject: [PrismaService],
+      useFactory: (prisma: PrismaService, config: ConfigService<Env, true>) => {
+        const stored = new StoredJobEmailAdSource(prisma);
+        const timeoutMs = config.get('DISCOVERY_CRAWLER_TIMEOUT_MS', {
+          infer: true,
+        });
+
+        // Mesma flag da descoberta: sem ela não há schema `crawler` para ler.
+        return config.get('DISCOVERY_CRAWLER_ENABLED', { infer: true })
+          ? new CrawlerJobEmailAdSource(
+              // Uma vaga só: o prazo da transação acompanha o da consulta.
+              prismaCrawlerScan(prisma, timeoutMs, timeoutMs + 1_000),
+              stored,
+            )
+          : stored;
+      },
+      inject: [PrismaService, ConfigService],
     },
     // Embrulhada: a função aceita um diretório, e aqui vale o padrão.
     { provide: PENDING_DEVSCOUT_KEYS, useValue: () => pendingDevScoutKeys() },

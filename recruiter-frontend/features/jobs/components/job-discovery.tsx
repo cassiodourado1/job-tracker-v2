@@ -28,11 +28,12 @@ import type { DiscoveredJob } from "@/features/jobs/types";
 import { matchByCode, resumeIsFilled } from "@/features/job-fit/match";
 import { saveProfileAction } from "@/features/profile/actions";
 import { BatchReview } from "@/features/email-application/components/batch-review";
+import { useAdSelection } from "@/features/email-application/use-selection";
 import {
   addAds,
   removeAds,
   toggleAd,
-  type AdSelection,
+  type SelectedAd,
 } from "@/features/email-application/selection";
 
 /**
@@ -59,8 +60,6 @@ interface JobDiscoveryProps {
 /** Trava contra laço infinito se o cursor parar de avançar por um defeito. */
 const MAX_BATCHES = 25;
 
-const NO_PICKS: AdSelection = new Map();
-
 export function JobDiscovery({
   profileId,
   query,
@@ -86,6 +85,7 @@ export function JobDiscovery({
   const [minMatch, setMinMatch] = useState(0);
 
   const [expanded, setExpanded] = useState(false);
+  const [emailOnly, setEmailOnly] = useState(false);
   const [sort, setSort] = useState<JobSort>(DEFAULT_JOB_SORT);
   // Contagem por estado da última busca, para o modal de filtros mostrar
   // quantas vagas há em cada um.
@@ -94,23 +94,16 @@ export function JobDiscovery({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [savingFilters, setSavingFilters] = useState(false);
 
-  // Marcação para candidatura por email. Mora aqui e não na lista: paginar,
-  // filtrar ou reordenar troca os cards, e a marcação tem de sobreviver. Vem
-  // com o perfil: trocar de perfil zera, sem efeito que copie estado.
-  const [picks, setPicks] = useState<{ profileId: string; ads: AdSelection }>(
-    { profileId, ads: NO_PICKS },
-  );
+  // Fora da lista: paginar, filtrar ou recarregar troca os cards, e a marcação
+  // tem de sobreviver. É por perfil: trocar de perfil não leva a marcação.
+  const [picked, updatePicks] = useAdSelection(profileId);
   const [reviewing, setReviewing] = useState(false);
-  const picked: AdSelection =
-    picks.profileId === profileId ? picks.ads : NO_PICKS;
-  const updatePicks = (change: (current: AdSelection) => AdSelection) =>
-    setPicks((previous) => ({
-      profileId,
-      ads: change(previous.profileId === profileId ? previous.ads : NO_PICKS),
-    }));
+  /** Candidatura direta a um anúncio, sem passar pela marcação. */
+  const [single, setSingle] = useState<SelectedAd | null>(null);
   const picker: AdPicker = {
     isPicked: (jobUrl) => picked.has(jobUrl),
     onToggle: (ad) => updatePicks((current) => toggleAd(current, ad)),
+    onApply: setSingle,
   };
 
   // Cursor em ref, não em state: ele muda a cada lote, e como state entraria
@@ -192,6 +185,7 @@ export function JobDiscovery({
         cursor: cursor.current ?? undefined,
         q: query || undefined,
         expanded,
+        emailOnly,
         sort,
         drill,
       });
@@ -232,7 +226,7 @@ export function JobDiscovery({
     return () => {
       cancelled = true;
     };
-  }, [demand, running, exhausted, profileId, query, expanded, sort, stop, drill]);
+  }, [demand, running, exhausted, profileId, query, expanded, emailOnly, sort, stop, drill]);
 
   // Pede o próximo lote quando o fim da lista aparece na tela.
   useEffect(() => {
@@ -267,6 +261,8 @@ export function JobDiscovery({
     [items, minMatch, resume],
   );
 
+  const emailAds = useMemo(() => visible.flatMap(emailAdOf), [visible]);
+
   const marked = countMarked(filters) + (minMatch > 0 ? 1 : 0);
 
   return (
@@ -297,7 +293,7 @@ export function JobDiscovery({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setFiltersOpen(true)}
@@ -329,6 +325,21 @@ export function JobDiscovery({
               Ampliar a área de busca
             </label>
 
+            {/* O corte é do servidor: alternar recomeça a lista, como acima. */}
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
+              <input
+                type="checkbox"
+                checked={emailOnly}
+                disabled={pending}
+                onChange={(event) => {
+                  setEmailOnly(event.target.checked);
+                  start();
+                }}
+                className="size-4 cursor-pointer accent-zinc-900 dark:accent-zinc-100"
+              />
+              Só as que aceitam email
+            </label>
+
             <button
               type="button"
               onClick={start}
@@ -348,12 +359,12 @@ export function JobDiscovery({
 
         {/* GET puro: o filtro de texto fica na URL, é compartilhável e não
             precisa de JS. Os demais critérios vivem no perfil. */}
-        <form action="/vagas" className="flex gap-2">
+        <form action="/vagas" className="flex flex-wrap gap-2">
           <input
             name="q"
             defaultValue={query}
             placeholder="Filtrar por cargo ou tecnologia"
-            className="flex-1 rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm outline-none transition focus:border-zinc-900 dark:border-zinc-700 dark:focus:border-zinc-100"
+            className="min-w-48 flex-1 rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm outline-none transition focus:border-zinc-900 dark:border-zinc-700 dark:focus:border-zinc-100"
           />
           <button
             type="submit"
@@ -391,7 +402,7 @@ export function JobDiscovery({
         <Status exhausted={exhausted} failed={failed} error={error} />
       </section>
 
-      {(picked.size > 0 || visible.length > 0) && (
+      {(picked.size > 0 || emailAds.length > 0) && (
         <section
           aria-label="Candidatura por email"
           className="cine-glass flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3 text-sm"
@@ -406,21 +417,15 @@ export function JobDiscovery({
               type="button"
               onClick={() =>
                 updatePicks((current) =>
-                  addAds(
-                    current,
-                    visible.map(({ result }) => ({
-                      jobUrl: result.url,
-                      company: result.company,
-                      title: result.title,
-                      source: result.source,
-                    })),
-                  ),
+                  addAds(current, emailAds),
                 )
               }
-              disabled={visible.length === 0}
+              disabled={emailAds.length === 0}
               className="cursor-pointer rounded-lg border border-zinc-300 px-3 py-1.5 font-medium transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
             >
-              Marcar as {visible.length} desta página
+              {emailAds.length === 1
+                ? "Marcar a que aceita email"
+                : `Marcar as ${emailAds.length} que aceitam email`}
             </button>
             {picked.size > 0 && (
               <button
@@ -495,6 +500,16 @@ export function JobDiscovery({
       )}
 
       <div ref={sentinel} aria-hidden className="h-px" />
+
+      {single && (
+        <BatchReview
+          profileId={profileId}
+          ads={[single]}
+          onRemove={() => setSingle(null)}
+          onSent={(urls) => updatePicks((current) => removeAds(current, urls))}
+          onClose={() => setSingle(null)}
+        />
+      )}
 
       {reviewing && (
         <BatchReview
@@ -710,6 +725,20 @@ function Status({
  * Necessário mesmo com cursor estável: o cache do servidor pode expirar no meio
  * da sessão e trazer de volta uma vaga que já estava aqui.
  */
+/** O anúncio do card que aceita email. Os agrupados você marca um a um. */
+function emailAdOf({ result, acceptsEmail }: SearchResultItem): SelectedAd[] {
+  return acceptsEmail
+    ? [
+        {
+          jobUrl: result.url,
+          company: result.company,
+          title: result.title,
+          source: result.source,
+        },
+      ]
+    : [];
+}
+
 function merge(
   previous: SearchResultItem[],
   incoming: DiscoveredJob[],
@@ -720,9 +749,10 @@ function merge(
     .filter((job) => !seen.has(job.url))
     // `others` sai do `result`: o que se salva é o anúncio do card, sem a
     // lista dos outros grudada nele.
-    .map(({ others, ...result }) => ({
+    .map(({ others, acceptsEmail, ...result }) => ({
       result,
       others,
+      acceptsEmail,
       saved: saved.has(result.url),
     }));
 

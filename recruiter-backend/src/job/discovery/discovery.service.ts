@@ -39,6 +39,7 @@ import { matches, matchesTerm } from './filters';
 import { fold, workModelFromTitle } from './normalize';
 import type { DiscoveryQuery, DiscoverySource } from './provider';
 import { searchTermsFor } from './provider';
+import { acceptsEmailApplication } from '../../email-application/stored-job-ad.source';
 import { groupSameJob, sameJobKey } from './grouping';
 import { scoreJob, sortKey } from './scoring';
 import { countByState, inState } from './states';
@@ -181,6 +182,8 @@ export class DiscoveryService {
     cursor?: string;
     sort?: JobSort;
     drill?: JobDrilldown;
+    /** Só anúncios que pedem candidatura por email. */
+    emailOnly?: boolean;
   }): Promise<DiscoverResult> {
     const { items, failed, fetchMs } = await this.collect({
       q: params.q,
@@ -192,7 +195,10 @@ export class DiscoveryService {
     const beforeState = inDrilldown(
       items
         .filter((job) => matches(job, params.preferences))
-        .filter((job) => matchesTerm(job, params.q)),
+        .filter((job) => matchesTerm(job, params.q))
+        .map((job) => ({ ...job, acceptsEmail: acceptsEmailApplication(job) }))
+        // Por anúncio, antes de agrupar: num card com vários, sobra o que pede.
+        .filter((job) => !params.emailOnly || job.acceptsEmail),
       params.drill ?? {},
     );
     const eligible = inState(beforeState, params.preferences.states);
@@ -380,10 +386,10 @@ export class DiscoveryService {
  * painel não a contou em React, e a lista também não pode mostrá-la. Os
  * anúncios iguais seguem junto com o principal, para o card agrupar.
  */
-function inDrilldown(
-  jobs: JobSearchResult[],
+function inDrilldown<T extends JobSearchResult>(
+  jobs: T[],
   drill: JobDrilldown,
-): JobSearchResult[] {
+): T[] {
   if (!Object.values(drill).some(Boolean)) {
     return jobs;
   }

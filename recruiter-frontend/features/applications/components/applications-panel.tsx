@@ -87,7 +87,7 @@ export function ApplicationsPanel({
             href="/candidaturas/por-email"
             className="text-sm font-medium text-zinc-300 underline underline-offset-4 hover:text-zinc-100"
           >
-            Configurar por email
+            Modelos e envio por email
           </Link>
           <button
             type="button"

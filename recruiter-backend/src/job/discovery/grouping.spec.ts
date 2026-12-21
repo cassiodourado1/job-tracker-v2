@@ -64,6 +64,7 @@ describe('groupSameJob', () => {
         location: 'São Paulo, Brasil',
         workModel: 'hibrido',
         postedAt: null,
+        acceptsEmail: false,
       },
     ]);
     expect(grouped[1].job.others).toEqual([]);

@@ -57,6 +57,7 @@ export class JobService {
       q?: string;
       expanded?: boolean;
       sort?: JobSort;
+      emailOnly?: boolean;
     } & JobDrilldown,
   ): Promise<DiscoverResult> {
     const profile = await this.prisma.profile.findUnique({
@@ -89,6 +90,7 @@ export class JobService {
       excludedKeys: resolved.keys,
       cursor: params.cursor,
       sort: params.sort ?? DEFAULT_JOB_SORT,
+      emailOnly: params.emailOnly,
       drill: {
         source: params.source,
         company: params.company,

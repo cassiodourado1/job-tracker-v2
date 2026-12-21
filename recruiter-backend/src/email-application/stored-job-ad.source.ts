@@ -57,23 +57,62 @@ export class StoredJobEmailAdSource extends EmailAdSource {
       return null;
     }
 
-    const reading = readApplicationInstruction(job.description);
-    const { address, excerpt, requiredSubject } = reading;
-
-    return {
+    return adFromDescription({
       company: job.company,
       title: job.title,
-      evidence:
-        address && excerpt
-          ? {
-              address,
-              excerpt,
-              sourceUrl: jobUrl,
-              requiredSubject,
-              checkedAt: job.extractedAt.toISOString(),
-            }
-          : null,
-      blocks: reading.blocks,
-    };
+      description: job.description,
+      jobUrl,
+      readAt: job.extractedAt,
+    });
   }
+}
+
+/** O anúncio a partir do texto guardado. Igual para toda fonte. */
+export function adFromDescription(input: {
+  company: string;
+  title: string;
+  description: string;
+  jobUrl: string;
+  readAt: Date;
+}): EmailAd {
+  const reading = readApplicationInstruction(input.description);
+  const { address, excerpt, requiredSubject } = reading;
+
+  return {
+    company: input.company,
+    title: input.title,
+    evidence:
+      address && excerpt
+        ? {
+            address,
+            excerpt,
+            sourceUrl: input.jobUrl,
+            requiredSubject,
+            checkedAt: input.readAt.toISOString(),
+          }
+        : null,
+    blocks: reading.blocks,
+  };
+}
+
+/**
+ * O selo da descoberta: o anúncio pede candidatura por email e nada nele
+ * impede. Mesma leitura da prévia, para o selo não prometer o que a revisão
+ * bloquearia. Seu histórico e sua configuração só entram na revisão.
+ */
+export function acceptsEmailApplication(
+  job: { source: string; description: string | null },
+  confirmedSources: readonly string[] = CONFIRMED_EMAIL_SOURCES,
+): boolean {
+  // Sem arroba não há endereço: poupa a leitura da maioria dos anúncios.
+  if (
+    !confirmedSources.includes(job.source) ||
+    !job.description?.includes('@')
+  ) {
+    return false;
+  }
+
+  const { address, blocks } = readApplicationInstruction(job.description);
+
+  return address !== null && blocks.length === 0;
 }
