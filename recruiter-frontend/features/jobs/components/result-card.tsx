@@ -283,13 +283,11 @@ export function ResultCard({
 
           {/* mt-auto: data e ações encostam no rodapé, então os cards da linha
               terminam alinhados mesmo com conteúdos de tamanhos diferentes. A
-              data é o penúltimo item, logo acima dos botões; sem data, o
-              empurrão para o rodapé fica com os botões. */}
+              data (ou "Data não informada") é o penúltimo item, logo acima
+              dos botões. */}
           <PostedAt postedAt={result.postedAt} source={result.source} />
 
-          <div
-            className={`${result.postedAt ? "" : "mt-auto "}flex flex-nowrap items-center gap-1.5`}
-          >
+          <div className="flex flex-nowrap items-center gap-1.5">
             {portalUrl && (
               <a
                 href={portalUrl}
@@ -395,9 +393,8 @@ function OtherPostings({
           const details = [
             other.location,
             other.workModel ? WORK_MODEL_LABELS[other.workModel] : null,
-            other.postedAt
-              ? new Date(other.postedAt).toLocaleDateString("pt-BR")
-              : null,
+            validDate(other.postedAt)?.toLocaleDateString("pt-BR") ??
+              NO_DATE_LABEL,
             sourceLabel(other.source),
           ].filter(Boolean);
 
@@ -430,7 +427,8 @@ function OtherPostings({
  * lista que "04/10/2026" — com a data exata ao passar o mouse.
  *
  * Vaga nova tem menos gente concorrendo, então até três dias ganha destaque.
- * Sem data (a Programathor não informa), não mostra nada em vez de inventar.
+ * Sem data (a fonte não informa), diz "Data não informada" em vez de
+ * inventar: nenhuma data de coleta entra no lugar da publicação.
  *
  * No alerta do LinkedIn a data é a do PRIMEIRO alerta em que a vaga apareceu,
  * não a da publicação: o rótulo diz isso.
@@ -446,14 +444,14 @@ function PostedAt({
   // o texto mudar sozinho entre renders.
   const [now] = useState(() => Date.now());
 
-  if (!postedAt) {
-    return null;
-  }
+  const date = validDate(postedAt);
 
-  const date = new Date(postedAt);
-
-  if (Number.isNaN(date.getTime())) {
-    return null;
+  if (!date) {
+    return (
+      <span className="mt-auto text-xs text-zinc-500 dark:text-zinc-400">
+        {NO_DATE_LABEL}
+      </span>
+    );
   }
 
   const days = Math.floor((now - date.getTime()) / (24 * 60 * 60 * 1000));
@@ -468,6 +466,19 @@ function PostedAt({
       {verb} {relativeDays(days)}
     </span>
   );
+}
+
+/** Rótulo da vaga sem data de publicação conhecida. */
+const NO_DATE_LABEL = "Data não informada";
+
+function validDate(value: string | null): Date | null {
+  if (!value) {
+    return null;
+  }
+
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function relativeDays(days: number): string {

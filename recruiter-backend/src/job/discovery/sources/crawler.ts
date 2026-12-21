@@ -80,7 +80,10 @@ export interface CrawlerSourceOptions {
    * os candidatos, lote a lote, e a ordenação global continua sendo do tracker.
    */
   batchSize?: number;
-  /** Janela de frescor por `last_seen_at`, em dias. */
+  /**
+   * Janela de recencia por `posted_at` (publicacao real), em dias. Vaga sem
+   * data entra na busca geral mesmo assim, sem data (`postedAt: null`).
+   */
   windowDays?: number;
   /**
    * Orçamento total da leitura, em ms. Cada consulta já tem `statement_timeout`;
@@ -127,14 +130,26 @@ const COLUMNS = [
  *
  * Ordena UMA vez por rodada, no `DECLARE`. Cada `FETCH` só devolve o próximo
  * pedaço dessa ordenação: não há varredura nem sort por lote, e não há
- * cursor de chave para manter. Ordem: mais recente primeiro. Empates não
- * importam, porque o cursor é um só e não reordena.
+ * cursor de chave para manter. Ordem: publicação mais recente primeiro.
+ * Empates não importam, porque o cursor é um só e não reordena.
+ *
+ * O corte é por `posted_at`, NUNCA por `last_seen_at`/`first_seen_at`:
+ * vaga antiga ainda no ar é vista em toda coleta, então `last_seen_at`
+ * recente não diz nada sobre a idade do anúncio — vaga com data antiga
+ * fica fora.
+ *
+ * Vaga ativa SEM data de publicação (`posted_at` nulo) entra na busca
+ * geral, sem data: chega com `postedAt: null`, a tela mostra "Data não
+ * informada", e os recortes de publicação recente (painel, drilldown
+ * `postedWithin`) e a seleção automática do agente a deixam de fora,
+ * porque sem data não dá para afirmar que é nova. Nenhuma data da coleta
+ * entra no lugar. Na ordem, vem depois das datadas (`NULLS LAST`).
  */
 export const SELECT_LEITURA = `
 SELECT ${COLUMNS}
 FROM crawler.v1_jobs AS v
 WHERE v.status = 'active'
-  AND v.last_seen_at >= $1::timestamptz
+  AND (v.posted_at >= $1::timestamptz OR v.posted_at IS NULL)
   AND (
     jsonb_array_length($2::jsonb) = 0
     OR EXISTS (
@@ -145,7 +160,7 @@ WHERE v.status = 'active'
          OR v.location ILIKE t.padrao
     )
   )
-ORDER BY v.last_seen_at DESC, v.canonical_url ASC`;
+ORDER BY v.posted_at DESC NULLS LAST, v.canonical_url ASC`;
 
 export class CrawlerSource implements DiscoverySource {
   readonly name = 'crawler';

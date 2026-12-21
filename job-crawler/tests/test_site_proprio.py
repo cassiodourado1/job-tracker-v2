@@ -366,3 +366,133 @@ def test_wp_types_404_ausencia_legitima_sitemap_completa():
     resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
     assert len(resultado.vagas) == 1
     assert resultado.completa is True
+
+
+def test_data_antiga_so_nos_metadados_do_detalhe():
+    """Listagem sem data + detalhe com article:published_time antigo:
+    a vaga sai com a data real antiga, nao sem data nem como recente."""
+    listagem = """
+    <h2>Vagas abertas</h2>
+    <a href="/trabalhe-conosco/vagas/desenvolvedor-front-end">
+      <h3>Desenvolvedor Front-end</h3><span>Remoto</span></a>
+    <a href="/trabalhe-conosco/vagas/analista-de-dados">
+      <h3>Analista de Dados</h3><span>Remoto</span></a>
+    """
+    detalhe_antigo = """
+    <html><head>
+    <meta property="article:published_time"
+          content="2025-01-26T18:14:33.000Z">
+    </head><body><h1>Desenvolvedor Front-end</h1></body></html>
+    """
+    detalhe_jsonld = """
+    <html><head><script type="application/ld+json">
+    {"@type":"JobPosting","title":"Analista de Dados",
+     "datePosted":"2026-12-18T12:00:00Z"}
+    </script></head><body><h1>Analista de Dados</h1></body></html>
+    """
+    cliente = ClienteFalso({
+        BASE: listagem,
+        "https://empresa-exemplo.com.br/trabalhe-conosco/vagas/"
+        "desenvolvedor-front-end": detalhe_antigo,
+        "https://empresa-exemplo.com.br/trabalhe-conosco/vagas/"
+        "analista-de-dados": detalhe_jsonld,
+    })
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    por_titulo = {v.title: v for v in resultado.vagas}
+    antiga = por_titulo["Desenvolvedor Front-end"]
+    assert antiga.published_at is not None
+    assert antiga.published_at.year == 2025
+    assert antiga.published_at.month == 1
+    recente = por_titulo["Analista de Dados"]
+    assert recente.published_at is not None
+    assert recente.published_at.year == 2026
+
+
+def test_sem_data_no_detalhe_continua_sem_data():
+    listagem = """
+    <h2>Vagas abertas</h2>
+    <a href="/trabalhe-conosco/vagas/desenvolvedor-backend">
+      <h3>Desenvolvedor Backend</h3><span>Remoto</span></a>
+    """
+    cliente = ClienteFalso({
+        BASE: listagem,
+        "https://empresa-exemplo.com.br/trabalhe-conosco/vagas/"
+        "desenvolvedor-backend": "<h1>Desenvolvedor Backend</h1>",
+    })
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert resultado.vagas[0].published_at is None
+
+
+# --- cache de datas do detalhe ---------------------------------------------
+
+_DET = "https://empresa-exemplo.com.br/trabalhe-conosco/vagas/"
+_LISTA_DUAS = """
+<h2>Vagas abertas</h2>
+<a href="/trabalhe-conosco/vagas/desenvolvedor-front-end">
+  <h3>Desenvolvedor Front-end</h3><span>Remoto</span></a>
+<a href="/trabalhe-conosco/vagas/analista-de-dados">
+  <h3>Analista de Dados</h3><span>Remoto</span></a>
+"""
+_DETALHE_COM_DATA = """<html><head><script type="application/ld+json">
+{"@type":"JobPosting","datePosted":"2026-12-18T12:00:00Z"}
+</script></head><body><h1>x</h1></body></html>"""
+
+
+def _detalhes(cliente):
+    return [u for u in cliente.chamadas if u.startswith(_DET)]
+
+
+def test_cache_data_conhecida_nao_baixa_detalhe_de_novo():
+    from datetime import datetime, timezone
+    data = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    cliente = ClienteFalso({BASE: _LISTA_DUAS,
+                            _DET + "analista-de-dados": _DETALHE_COM_DATA})
+    cache = {_DET + "desenvolvedor-front-end": (data, None)}
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo",
+                                     datas_conhecidas=cache)
+    por_titulo = {v.title: v for v in resultado.vagas}
+    assert por_titulo["Desenvolvedor Front-end"].published_at == data
+    # So o detalhe sem cache foi baixado.
+    assert _detalhes(cliente) == [_DET + "analista-de-dados"]
+    # E so a verificacao nova volta para gravar no cache.
+    assert [u for u, _ in resultado.datas_verificadas] == \
+        [_DET + "analista-de-dados"]
+
+
+def test_cache_sem_data_recente_nao_rele_e_vencido_rele():
+    from datetime import datetime, timedelta, timezone
+    agora = datetime.now(timezone.utc)
+    cliente = ClienteFalso({BASE: _LISTA_DUAS})
+    cache = {
+        _DET + "desenvolvedor-front-end": (None, agora - timedelta(days=2)),
+        _DET + "analista-de-dados": (None, agora - timedelta(days=60)),
+    }
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo",
+                                     datas_conhecidas=cache)
+    assert _detalhes(cliente) == [_DET + "analista-de-dados"]
+    assert all(v.published_at is None for v in resultado.vagas)
+
+
+def test_falha_do_detalhe_nao_entra_no_cache():
+    cliente = ClienteFalso({BASE: _LISTA_DUAS})  # detalhes 404
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert resultado.datas_verificadas == ()
+    assert all(v.published_at is None for v in resultado.vagas)
+
+
+def test_sem_data_lida_entra_no_cache_como_none():
+    cliente = ClienteFalso({BASE: _LISTA_DUAS,
+                            _DET + "desenvolvedor-front-end": "<h1>x</h1>",
+                            _DET + "analista-de-dados": _DETALHE_COM_DATA})
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    datas = dict(resultado.datas_verificadas)
+    assert datas[_DET + "desenvolvedor-front-end"] is None
+    assert datas[_DET + "analista-de-dados"].year == 2026
+
+
+def test_teto_de_detalhes_por_rodada(monkeypatch):
+    from job_crawler import adapters_site
+    monkeypatch.setattr(adapters_site, "MAX_DETALHES_DATA_POR_RODADA", 1)
+    cliente = ClienteFalso({BASE: _LISTA_DUAS})
+    coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert len(_detalhes(cliente)) == 1

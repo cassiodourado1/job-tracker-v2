@@ -24,16 +24,17 @@ ausencia nao fecha vaga.
 from __future__ import annotations
 
 import json
+import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin, urlparse
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from .adapters_extra import coletar_sitemap, extrair_jsonld_v2
-from .extractors import (dominio_registravel, extrair_html,
-                         extrair_jsonld, extrair_listagem_titulos,
-                         titulo_parece_cargo)
+from .extractors import (dominio_registravel, extrair_data_publicacao,
+                         extrair_html, extrair_jsonld,
+                         extrair_listagem_titulos, titulo_parece_cargo)
 from .http_client import BlockedError, FalhaTemporaria, PoliteClient
 from .models import JobRecord, ResultadoColeta
 
@@ -42,6 +43,16 @@ MAX_PAGINAS_WP = 10          # teto wp-json: 10 paginas x 100 = 1000 vagas
 _PER_PAGINA_WP = 100
 _TIPOS_WP = ("vagas", "vaga", "jobs", "job", "oportunidades",
              "oportunidade", "carreiras", "positions", "openings")
+# Cache da data do detalhe: evita baixar de novo a pagina de cada vaga
+# a cada rodada. Data conhecida nunca e buscada de novo; detalhe lido
+# sem data so e consultado de novo depois deste prazo.
+DIAS_RECHECAGEM_SEM_DATA = int(
+    os.environ.get("CRAWLER_DATA_RECHECK_DIAS", "14"))
+# Teto de detalhes baixados por fonte e rodada, so para buscar data: uma
+# listagem grande nova nao vira centenas de requisicoes de uma vez; o
+# resto fica sem data agora e entra nas rodadas seguintes.
+MAX_DETALHES_DATA_POR_RODADA = int(
+    os.environ.get("CRAWLER_DETALHES_DATA_POR_RODADA", "40"))
 _RE_SITEMAP_VAGA = re.compile(
     r"/(vaga|vagas|job|jobs|oportunidade|oportunidades)/[^/]{3,}", re.I)
 
@@ -232,8 +243,67 @@ def _coletar_sitemap_filtrado(client: PoliteClient, url_base: str,
                            motivo=resultado.motivo)
 
 
+def _enriquecer_datas(client: PoliteClient, vagas: list[JobRecord],
+                      datas_conhecidas: dict | None = None,
+                      agora: datetime | None = None
+                      ) -> list[tuple[str, datetime | None]]:
+    """Busca a data de publicacao no detalhe de cada vaga sem data.
+
+    A listagem raramente mostra a data; o detalhe costuma declara-la nos
+    metadados estruturados (JSON-LD/meta). Sem isso a vaga entra sem
+    `published_at` e nao pode ser tratada como recente.
+
+    `datas_conhecidas` e o cache {canonical_url: (posted_at, checked_at)}
+    lido do banco antes da coleta. Data ja conhecida e reaproveitada sem
+    requisicao; detalhe ja lido sem data so e lido de novo depois de
+    DIAS_RECHECAGEM_SEM_DATA. A mesma URL nunca e baixada duas vezes na
+    rodada, e no maximo MAX_DETALHES_DATA_POR_RODADA detalhes por fonte.
+    Nunca usa data da coleta (last_seen/first_seen) como publicacao.
+
+    Devolve as verificacoes novas (canonical_url, data ou None) para o
+    cli gravar no cache, na mesma transacao das vagas. Bloqueio propaga
+    (politica da fonte); falha pontual de um detalhe deixa aquela vaga
+    sem data e fora do cache, para tentar de novo na proxima rodada.
+    """
+    cache = datas_conhecidas or {}
+    agora = agora or datetime.now(timezone.utc)
+    prazo = timedelta(days=DIAS_RECHECAGEM_SEM_DATA)
+    verificadas: dict[str, datetime | None] = {}
+    baixados = 0
+    for vaga in vagas:
+        if vaga.published_at is not None or not vaga.url:
+            continue
+        chave = vaga.canonical_url
+        if chave in verificadas:
+            vaga.published_at = verificadas[chave]
+            continue
+        if chave in cache:
+            data, checada = cache[chave]
+            if data is not None:
+                vaga.published_at = data
+                continue
+            if checada is not None and agora - checada < prazo:
+                continue
+        if baixados >= MAX_DETALHES_DATA_POR_RODADA:
+            continue
+        baixados += 1
+        try:
+            status, _fin, texto = client.get(vaga.url)
+        except (BlockedError, FalhaTemporaria):
+            raise
+        except Exception:
+            continue
+        if status != 200:
+            continue
+        vaga.published_at = extrair_data_publicacao(texto)
+        verificadas[chave] = vaga.published_at
+    return list(verificadas.items())
+
+
 def coletar_site_proprio(client: PoliteClient, url: str,
-                         empresa: str) -> ResultadoColeta:
+                         empresa: str,
+                         datas_conhecidas: dict | None = None
+                         ) -> ResultadoColeta:
     status, final, texto = client.get(url)
     if status != 200:
         raise RuntimeError(f"HTTP {status} em {url}")
@@ -267,8 +337,9 @@ def coletar_site_proprio(client: PoliteClient, url: str,
             proxima = _proxima_pagina(h, fin)
         if proxima and paginas >= MAX_PAGINAS_LISTAGEM:
             completa = False
+        datas = _enriquecer_datas(client, vagas, datas_conhecidas)
         return ResultadoColeta(
-            vagas, completa=completa,
+            vagas, completa=completa, datas_verificadas=tuple(datas),
             motivo=None if completa else
             "coleta parcial: paginacao da listagem alem do teto "
             f"({MAX_PAGINAS_LISTAGEM} paginas) ou pagina nao lida; "

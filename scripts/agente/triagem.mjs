@@ -9,7 +9,11 @@
  * máxima da vaga.
  */
 
-/** Vaga mais velha que isto já tem gente demais concorrendo. Sem data entra no fim. */
+/**
+ * Vaga mais velha que isto já tem gente demais concorrendo. Sem data de
+ * publicação NÃO entra na seleção automática: sem data não dá para dizer
+ * que é nova. Ela continua na busca geral, marcada "Data não informada".
+ */
 export const MAX_AGE_DAYS = 21;
 
 /**
@@ -26,8 +30,15 @@ export function onTrack(job) {
   return !OFF_TRACK.test(job.title) || FRONT_TRACK.test(job.title);
 }
 
-/** Até quando a vaga conta como nova. Sem data: conta, mas vem depois na busca. */
+/**
+ * A vaga conta como nova? Só com data de publicação conhecida e dentro de
+ * MAX_AGE_DAYS. Sem data (ou data inválida/no futuro) não conta: a data da
+ * coleta (last_seen/first_seen) nunca substitui a publicação.
+ */
 export function isFresh(job, now = Date.now()) {
-  if (!job.postedAt) return true;
-  return now - Date.parse(job.postedAt) <= MAX_AGE_DAYS * 86_400_000;
+  if (!job.postedAt) return false;
+  const at = Date.parse(job.postedAt);
+  if (Number.isNaN(at)) return false;
+  const age = now - at;
+  return age >= 0 && age <= MAX_AGE_DAYS * 86_400_000;
 }

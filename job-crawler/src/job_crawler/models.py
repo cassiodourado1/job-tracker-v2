@@ -128,6 +128,9 @@ class ResultadoColeta:
     # Restricao temporaria da fonte a aplicar na mesma transacao da gravacao
     # (ex.: "cota_temporaria"). None = sem adiamento.
     adiamento: str | None = None
+    # Datas lidas no detalhe das vagas (canonical_url, data ou None), para
+    # o cache de datas, gravado na mesma transacao das vagas.
+    datas_verificadas: tuple = ()
 
     def __iter__(self):
         return iter(self.vagas)
