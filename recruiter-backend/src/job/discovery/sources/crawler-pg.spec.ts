@@ -49,7 +49,7 @@ describePg('CrawlerSource x crawler.v1_jobs (Postgres real)', () => {
         'Empresa Exemplo', $4, $5, 'Remoto, Brasil', 'remoto', 'pj',
         'pleno', 9000, 11000, 'brl',
         $6, $6, $6, $6,
-        $7, $8, now() - interval '1 day', now() - $9::interval
+        $7, $8, CASE WHEN $9 = 'sem-data' THEN NULL ELSE now() - $9::interval END, now() - interval '1 hour'
       )`;
     const rows: Array<[string, string, string, string, string, string]> = [
       // Ativa e recente: a única que a busca por front-end deve entregar.
@@ -59,7 +59,7 @@ describePg('CrawlerSource x crawler.v1_jobs (Postgres real)', () => {
         'React e TypeScript, 100% remoto.',
         'https://empresa-exemplo.example/vagas?id=1',
         'active',
-        '1 hour',
+        '1 day',
       ],
       // Fechada: fora pelo status, mesmo batendo o termo.
       [
@@ -68,9 +68,10 @@ describePg('CrawlerSource x crawler.v1_jobs (Postgres real)', () => {
         'React.',
         'https://empresa-exemplo.example/vagas?id=2',
         'closed',
-        '1 hour',
+        '1 day',
       ],
-      // Ativa mas fora da janela de frescor (30 dias): fora.
+      // Publicada ha 60 dias mas vista na ultima coleta: fora pela
+      // data de publicacao, nao entra como recente por last_seen_at.
       [
         'velha',
         'Pessoa Desenvolvedora Front-End Júnior',
@@ -79,6 +80,15 @@ describePg('CrawlerSource x crawler.v1_jobs (Postgres real)', () => {
         'active',
         '60 days',
       ],
+      // Sem data de publicacao: fora da janela de recencia.
+      [
+        'sem-data',
+        'Pessoa Desenvolvedora Front-End Estagio',
+        'React.',
+        'https://empresa-exemplo.example/vagas?id=5',
+        'active',
+        'sem-data',
+      ],
       // Ativa e recente, outro termo: fora pelo filtro de texto no banco.
       [
         'outro-termo',
@@ -86,7 +96,7 @@ describePg('CrawlerSource x crawler.v1_jobs (Postgres real)', () => {
         'Python e Django.',
         'https://empresa-exemplo.example/vagas?id=4',
         'active',
-        '1 hour',
+        '1 day',
       ],
     ];
     for (const [key, title, description, url, state, age] of rows) {
