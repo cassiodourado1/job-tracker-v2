@@ -31,9 +31,9 @@ from urllib.parse import urljoin, urlparse
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from .adapters_extra import coletar_sitemap, extrair_jsonld_v2
-from .extractors import (dominio_registravel, extrair_html,
-                         extrair_jsonld, extrair_listagem_titulos,
-                         titulo_parece_cargo)
+from .extractors import (dominio_registravel, extrair_data_publicacao,
+                         extrair_html, extrair_jsonld,
+                         extrair_listagem_titulos, titulo_parece_cargo)
 from .http_client import BlockedError, FalhaTemporaria, PoliteClient
 from .models import JobRecord, ResultadoColeta
 
@@ -232,6 +232,29 @@ def _coletar_sitemap_filtrado(client: PoliteClient, url_base: str,
                            motivo=resultado.motivo)
 
 
+def _enriquecer_datas(client: PoliteClient,
+                      vagas: list[JobRecord]) -> None:
+    """Busca a data de publicacao no detalhe de cada vaga sem data.
+
+    A listagem raramente mostra a data; o detalhe costuma declará-la nos
+    metadados estruturados (JSON-LD/meta). Sem isso a vaga entra sem
+    `published_at` e não pode ser tratada como recente. Bloqueio propaga
+    (politica da fonte); falha pontual de um detalhe deixa aquela vaga
+    sem data, sem derrubar a coleta da listagem.
+    """
+    for vaga in vagas:
+        if vaga.published_at is not None or not vaga.url:
+            continue
+        try:
+            status, _fin, texto = client.get(vaga.url)
+        except (BlockedError, FalhaTemporaria):
+            raise
+        except Exception:
+            continue
+        if status == 200:
+            vaga.published_at = extrair_data_publicacao(texto)
+
+
 def coletar_site_proprio(client: PoliteClient, url: str,
                          empresa: str) -> ResultadoColeta:
     status, final, texto = client.get(url)
@@ -267,6 +290,7 @@ def coletar_site_proprio(client: PoliteClient, url: str,
             proxima = _proxima_pagina(h, fin)
         if proxima and paginas >= MAX_PAGINAS_LISTAGEM:
             completa = False
+        _enriquecer_datas(client, vagas)
         return ResultadoColeta(
             vagas, completa=completa,
             motivo=None if completa else

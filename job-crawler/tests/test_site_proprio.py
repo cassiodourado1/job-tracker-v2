@@ -366,3 +366,58 @@ def test_wp_types_404_ausencia_legitima_sitemap_completa():
     resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
     assert len(resultado.vagas) == 1
     assert resultado.completa is True
+
+
+def test_data_antiga_so_nos_metadados_do_detalhe():
+    """Listagem sem data + detalhe com article:published_time antigo:
+    a vaga sai com a data real antiga, nao sem data nem como recente."""
+    listagem = """
+    <h2>Vagas abertas</h2>
+    <a href="/trabalhe-conosco/vagas/desenvolvedor-front-end">
+      <h3>Desenvolvedor Front-end</h3><span>Remoto</span></a>
+    <a href="/trabalhe-conosco/vagas/analista-de-dados">
+      <h3>Analista de Dados</h3><span>Remoto</span></a>
+    """
+    detalhe_antigo = """
+    <html><head>
+    <meta property="article:published_time"
+          content="2025-01-26T18:14:33.000Z">
+    </head><body><h1>Desenvolvedor Front-end</h1></body></html>
+    """
+    detalhe_jsonld = """
+    <html><head><script type="application/ld+json">
+    {"@type":"JobPosting","title":"Analista de Dados",
+     "datePosted":"2026-12-18T12:00:00Z"}
+    </script></head><body><h1>Analista de Dados</h1></body></html>
+    """
+    cliente = ClienteFalso({
+        BASE: listagem,
+        "https://empresa-exemplo.com.br/trabalhe-conosco/vagas/"
+        "desenvolvedor-front-end": detalhe_antigo,
+        "https://empresa-exemplo.com.br/trabalhe-conosco/vagas/"
+        "analista-de-dados": detalhe_jsonld,
+    })
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    por_titulo = {v.title: v for v in resultado.vagas}
+    antiga = por_titulo["Desenvolvedor Front-end"]
+    assert antiga.published_at is not None
+    assert antiga.published_at.year == 2025
+    assert antiga.published_at.month == 1
+    recente = por_titulo["Analista de Dados"]
+    assert recente.published_at is not None
+    assert recente.published_at.year == 2026
+
+
+def test_sem_data_no_detalhe_continua_sem_data():
+    listagem = """
+    <h2>Vagas abertas</h2>
+    <a href="/trabalhe-conosco/vagas/desenvolvedor-backend">
+      <h3>Desenvolvedor Backend</h3><span>Remoto</span></a>
+    """
+    cliente = ClienteFalso({
+        BASE: listagem,
+        "https://empresa-exemplo.com.br/trabalhe-conosco/vagas/"
+        "desenvolvedor-backend": "<h1>Desenvolvedor Backend</h1>",
+    })
+    resultado = coletar_site_proprio(cliente, BASE, "Empresa Exemplo")
+    assert resultado.vagas[0].published_at is None

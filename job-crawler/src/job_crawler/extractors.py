@@ -26,6 +26,56 @@ def _data(valor: str | None) -> datetime | None:
         return None
 
 
+def _data_aware(valor) -> datetime | None:
+    if not isinstance(valor, str) or not valor.strip():
+        return None
+    data = _data(valor.strip())
+    if data is None:
+        return None
+    return data if data.tzinfo else data.replace(tzinfo=timezone.utc)
+
+
+def extrair_data_publicacao(html: str) -> datetime | None:
+    """Data de publicacao dos metadados estruturados da pagina da vaga.
+
+    Muita pagina de vaga nao mostra a data no texto visivel nem na
+    listagem, mas a declara nos metadados: JSON-LD JobPosting
+    ``datePosted``, ``article:published_time``, ``itemprop=datePosted``
+    ou ``<time datetime>``. Sem nenhum deles, devolve None — data
+    desconhecida continua desconhecida, nunca vira a data da coleta.
+    """
+    for bloco in RE_JSONLD.findall(html):
+        try:
+            dados = json.loads(bloco)
+        except json.JSONDecodeError:
+            continue
+        pilha = [dados]
+        while pilha:
+            item = pilha.pop()
+            if isinstance(item, list):
+                pilha.extend(item)
+            elif isinstance(item, dict):
+                data = _data_aware(item.get("datePosted")
+                                   or item.get("datePublished"))
+                if data:
+                    return data
+                pilha.extend(v for v in item.values()
+                             if isinstance(v, (dict, list)))
+    arvore = HTMLParser(html)
+    for sel in ('meta[property="article:published_time"]',
+                'meta[itemprop="datePosted"]',
+                'meta[name="date"]'):
+        el = arvore.css_first(sel)
+        if el:
+            data = _data_aware(el.attributes.get("content"))
+            if data:
+                return data
+    el = arvore.css_first("time[datetime]")
+    if el:
+        return _data_aware(el.attributes.get("datetime"))
+    return None
+
+
 def _encerrada(valid_through: str | None) -> bool:
     """validThrough no passado = encerramento explicito da fonte."""
     vt = _data(valid_through)
