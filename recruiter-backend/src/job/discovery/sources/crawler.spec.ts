@@ -213,7 +213,11 @@ describe('abrirLeitura e SELECT_LEITURA', () => {
   });
 
   it('a leitura é um cursor ordenado uma vez: sem OFFSET, sem keyset, sem md5', () => {
-    expect(SELECT_LEITURA).toContain('ORDER BY v.last_seen_at DESC');
+    // Recencia e pela publicacao real: vaga antiga ainda no ar (vista
+    // ontem) e vaga sem data ficam fora da janela.
+    expect(SELECT_LEITURA).toContain('v.posted_at >= $1::timestamptz');
+    expect(SELECT_LEITURA).toContain('ORDER BY v.posted_at DESC');
+    expect(SELECT_LEITURA).not.toContain('v.last_seen_at >=');
     expect(SELECT_LEITURA).toContain("v.status = 'active'");
     expect(SELECT_LEITURA).not.toMatch(/OFFSET|md5|cursor_|LIMIT/i);
   });
