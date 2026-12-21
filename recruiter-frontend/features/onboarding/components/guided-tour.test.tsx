@@ -27,12 +27,14 @@ beforeEach(() => {
 
 const total = TOUR_STEPS.length;
 const dialog = () => document.querySelector("dialog")!;
+// Por texto, e não por papel: `getByRole` calcula o estilo da árvore inteira, e
+// são dezenas de cliques. Os papéis estão num teste só deles.
 const click = (name: string) =>
-  fireEvent.click(screen.getByRole("button", { name }));
+  fireEvent.click(screen.getByText(name, { selector: "button" }));
 const at = (n: number) => {
   expect(screen.getByText(`Etapa ${n} de ${total}`)).toBeTruthy();
   expect(
-    screen.getByRole("heading", { name: TOUR_STEPS[n - 1].title }),
+    screen.getByText(TOUR_STEPS[n - 1].title, { selector: "h2" }),
   ).toBeTruthy();
 };
 
@@ -43,7 +45,19 @@ describe("GuidedTour", () => {
     expect(dialog().open).toBe(true);
     at(1);
     expect(document.activeElement?.textContent).toBe(TOUR_STEPS[0].title);
-    expect(screen.queryByRole("button", { name: "Voltar" })).toBeNull();
+    expect(screen.queryByText("Voltar")).toBeNull();
+  });
+
+  it("é um diálogo com nome e descrição para o leitor de tela", () => {
+    render(<GuidedTour hasProfile />);
+
+    const named = screen.getByRole("dialog", { name: TOUR_STEPS[0].title });
+    const described = named.getAttribute("aria-describedby")!;
+
+    expect(document.getElementById(described)?.textContent).toContain(
+      TOUR_STEPS[0].text,
+    );
+    expect(screen.getByRole("button", { name: "Próximo" })).toBeTruthy();
   });
 
   it("avança pelas sete etapas, abre a tela de cada uma e volta", () => {
@@ -66,7 +80,7 @@ describe("GuidedTour", () => {
       }
     }
 
-    expect(screen.queryByRole("button", { name: "Pular" })).toBeNull();
+    expect(screen.queryByText("Pular")).toBeNull();
     click("Voltar");
     at(total - 1);
     expect(nav.push).toHaveBeenLastCalledWith(TOUR_STEPS[total - 2].path);
