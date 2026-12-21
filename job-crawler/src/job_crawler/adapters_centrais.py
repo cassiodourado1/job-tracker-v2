@@ -34,10 +34,11 @@ from __future__ import annotations
 import html as _html
 import json
 import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin, urlparse
 
-from .http_client import PoliteClient
+from .http_client import FalhaTemporaria, PoliteClient
 from .models import JobRecord, ResultadoColeta
 
 _RE_TAGS = re.compile(r"<[^>]+>")
@@ -176,6 +177,27 @@ def total_paginas_apinfo(html: str) -> int | None:
     return int(m.group(2)) if m else None
 
 
+_MARCAS_COTA_APINFO = ("limite de consultas", "restringindo o acesso")
+
+
+def _sem_acento(texto: str) -> str:
+    decomposto = unicodedata.normalize("NFKD", texto)
+    return "".join(c for c in decomposto if not unicodedata.combining(c)
+                   ).lower()
+
+
+def aviso_cota_apinfo(texto: str) -> bool:
+    """Aviso de limite de consultas da fonte, servido com HTTP 200.
+
+    So vale para pagina SEM card: vaga real com a mesma frase no texto nao
+    dispara. Acentos e caixa nao importam.
+    """
+    if _RE_BLOCO_APINFO.search(texto):
+        return False
+    normal = _sem_acento(texto)
+    return any(marca in normal for marca in _MARCAS_COTA_APINFO)
+
+
 def coletar_apinfo(client, board_url: str, empresa: str = "APinfo",
                    pagina_inicial: int = 2,
                    orcamento: int = MAX_PAGINAS_APINFO) -> ResultadoColeta:
@@ -186,6 +208,11 @@ def coletar_apinfo(client, board_url: str, empresa: str = "APinfo",
     if texto is None:
         return _parcial([], "coleta parcial APinfo: pagina 1 ausente "
                         "(404 inesperado); nada fecha")
+    if aviso_cota_apinfo(texto):
+        # Restricao temporaria da fonte: suspende e reagenda pela politica.
+        # Nada e gravado nem fechado; o cursor fica como estava.
+        raise FalhaTemporaria("APinfo: aviso de limite de consultas (HTTP "
+                              "200 sem vagas)", "cota_temporaria")
     vagas: list[JobRecord] = []
     vistos: set[str] = set()
     _acumular(vagas, vistos, parse_apinfo(texto, empresa))
@@ -208,6 +235,9 @@ def coletar_apinfo(client, board_url: str, empresa: str = "APinfo",
         if status != 200:
             raise RuntimeError(f"HTTP {status} em {board_url} (pag {pagina})")
         lote = parse_apinfo(texto_pag, empresa)
+        if not lote and aviso_cota_apinfo(texto_pag):
+            raise FalhaTemporaria("APinfo: aviso de limite de consultas "
+                                  f"na pagina {pagina}", "cota_temporaria")
         if not lote:
             # Pagina sem cards antes do fim conhecido: HTML quebrado ou
             # sessao expirada, nao fim. Tenta esta pagina de novo.
