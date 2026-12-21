@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import type { EmailBlock, EmailEvidence } from '@recruit/shared';
+import type {
+  EmailAdjustments,
+  EmailBlock,
+  EmailEvidence,
+} from '@recruit/shared';
 
 /** Um item montado, antes de ser gravado. Bloqueado quando há `blocks`. */
 export interface ItemDraft {
@@ -8,6 +12,7 @@ export interface ItemDraft {
   title: string;
   evidence: EmailEvidence | null;
   templateId: string | null;
+  adjustments: EmailAdjustments;
   senderName: string | null;
   senderAddress: string | null;
   recipient: string | null;
@@ -25,6 +30,9 @@ export interface ItemDraft {
  * endereço da evidência) e os bloqueios. Fica de fora `checkedAt`: conferir o
  * mesmo anúncio de novo e achar a mesma coisa não é mudança, e incluí-lo
  * faria toda confirmação falhar.
+ *
+ * `adjustments` também fica: o efeito dele já está no assunto, no corpo, no PDF
+ * e nos bloqueios.
  *
  * Lista, e não objeto: a ordem é fixa por construção, sem depender da ordem
  * das chaves que volta do banco.

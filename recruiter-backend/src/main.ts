@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { Logger } from '@nestjs/common';
@@ -8,7 +9,7 @@ import { rejectNonLocal } from './common/security/local-only';
 import type { Env } from './config/env';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService<Env, true>);
 
   app.useGlobalFilters(new AllExceptionsFilter());
@@ -33,6 +34,11 @@ async function bootstrap() {
       message: rejection.message,
     });
   });
+
+  // O padrão é 100 KB, e o PDF do currículo (até 5 MB) chega em base64 dentro
+  // do JSON, que o deixa um terço maior. Depois da barreira acima, para corpo
+  // de requisição recusada nem ser lido.
+  app.useBodyParser('json', { limit: '8mb' });
 
   app.enableCors({
     origin: config.get('WEB_ORIGIN', { infer: true }),

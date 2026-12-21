@@ -95,6 +95,7 @@ describePg('candidatura por email, da prévia ao envio simulado', () => {
         checkedAt: new Date().toISOString(),
       },
       templateId: null,
+      adjustments: {},
       senderName: 'Pessoa Exemplo',
       senderAddress: SENDER,
       recipient: `vagas${n}@empresa.example`,

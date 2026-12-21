@@ -243,12 +243,15 @@ export async function lockProfile(tx: Tx, profileId: string): Promise<void> {
   }
 }
 
-export function reservationKeyOf(profileId: string, jobUrl: string): string {
+function reservationKeyOf(profileId: string, jobUrl: string): string {
   return `${profileId} ${jobUrl}`;
 }
 
 /** Sem configuração o teto é zero: nada sai sem você ter dito quanto pode. */
-async function dailyBalance(tx: Tx, profileId: string): Promise<DailyBalance> {
+export async function dailyBalance(
+  tx: Tx,
+  profileId: string,
+): Promise<DailyBalance> {
   const settings = await tx.emailApplicationSettings.findUnique({
     where: { profileId },
     select: { dailyLimit: true },
@@ -289,7 +292,7 @@ function conflict(message: string): ConflictException {
   return new ConflictException({ error: 'Conflict', message });
 }
 
-export function isUniqueViolation(error: unknown): boolean {
+function isUniqueViolation(error: unknown): boolean {
   return (
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === 'P2002'

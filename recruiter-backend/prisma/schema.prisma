@@ -589,6 +589,9 @@ model EmailBatchItem {
   /// CONTEÚDO NÃO CONFIÁVEL: trecho do anúncio. Ver seção 5 do CLAUDE.md.
   evidence Json?
 
+  /// O que você mudou nesta vaga em relação ao modelo. Guardado para a
+  /// confirmação poder montar tudo de novo e comparar com o que foi revisado.
+  adjustments   Json    @default("{}")
   templateId    String?
   senderName    String?
   senderAddress String?

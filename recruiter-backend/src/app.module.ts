@@ -4,6 +4,7 @@ import { AppController } from './app.controller';
 import { AnswersModule } from './answers/answers.module';
 import { AppService } from './app.service';
 import { ApplicationModule } from './application/application.module';
+import { EmailApplicationModule } from './email-application/email-application.module';
 import { EmailModule } from './email/email.module';
 import { JobModule } from './job/job.module';
 import { JobFitModule } from './job-fit/job-fit.module';
@@ -31,6 +32,7 @@ import { TodayModule } from './today/today.module';
     TailoredResumeModule,
     InterviewPrepModule,
     EmailModule,
+    EmailApplicationModule,
     MetricsModule,
     FormFillModule,
     AnswersModule,

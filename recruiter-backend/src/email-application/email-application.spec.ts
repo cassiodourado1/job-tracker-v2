@@ -24,6 +24,7 @@ const base: ItemDraft = {
     checkedAt: '2026-12-21T12:00:00.000Z',
   },
   templateId: 'modelo',
+  adjustments: {},
   senderName: 'Pessoa Exemplo',
   senderAddress: 'pessoa@remetente.example',
   recipient: 'vagas@empresa.example',
