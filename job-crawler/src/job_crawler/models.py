@@ -125,6 +125,9 @@ class ResultadoColeta:
     # Revalidacao de vagas antigas feita pelo cli: (identity_key, situacao),
     # situacao in {"aberta", "ausente", "fechada"}; desconhecida nao entra.
     verificacoes: tuple = ()
+    # Restricao temporaria da fonte a aplicar na mesma transacao da gravacao
+    # (ex.: "cota_temporaria"). None = sem adiamento.
+    adiamento: str | None = None
 
     def __iter__(self):
         return iter(self.vagas)

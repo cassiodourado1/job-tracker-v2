@@ -236,8 +236,13 @@ def coletar_apinfo(client, board_url: str, empresa: str = "APinfo",
             raise RuntimeError(f"HTTP {status} em {board_url} (pag {pagina})")
         lote = parse_apinfo(texto_pag, empresa)
         if not lote and aviso_cota_apinfo(texto_pag):
-            raise FalhaTemporaria("APinfo: aviso de limite de consultas "
-                                  f"na pagina {pagina}", "cota_temporaria")
+            # Vagas ja lidas valem; a pagina interrompida fica como cursor
+            # para retomar. Adiamento e aplicado pelo cli, na mesma transacao.
+            return ResultadoColeta(
+                vagas, completa=False, proxima_pagina=pagina,
+                motivo=(f"coleta parcial APinfo: aviso de limite de consultas "
+                        f"na pagina {pagina}; vagas lidas preservadas"),
+                adiamento="cota_temporaria")
         if not lote:
             # Pagina sem cards antes do fim conhecido: HTML quebrado ou
             # sessao expirada, nao fim. Tenta esta pagina de novo.

@@ -67,21 +67,22 @@ def test_aviso_na_pagina_1_levanta_restricao_temporaria_sem_paginar():
     assert cliente.posts == []
 
 
-def test_aviso_em_pagina_posterior_levanta_restricao_temporaria():
+def test_aviso_em_pagina_posterior_preserva_vagas_e_marca_adiamento():
     cliente = Cliente(PAGINA_1, post_html=AVISO_ACENTUADO)
-    with pytest.raises(FalhaTemporaria) as erro:
-        coletar_apinfo(cliente, URL, pagina_inicial=7)
-    assert erro.value.motivo == "cota_temporaria"
+    r = coletar_apinfo(cliente, URL, pagina_inicial=7)
+    assert [v.external_id for v in r.vagas] == ["111"]   # pagina 1 valida
+    assert r.completa is False
+    assert r.proxima_pagina == 7                        # pagina interrompida
+    assert r.adiamento == "cota_temporaria"
     assert [p["pag"] for p in cliente.posts] == ["7"]
 
 
 # ------------------------------------------------ politica
 def test_cota_e_temporaria_com_prazo_dobrando_ate_um_dia():
     assert politica.explicito("cota_temporaria") is False
-    assert politica.prazo("cota_temporaria", 1) == timedelta(hours=6)
-    assert politica.prazo("cota_temporaria", 2) == timedelta(hours=12)
-    assert politica.prazo("cota_temporaria", 3) == timedelta(days=1)
-    assert politica.prazo("cota_temporaria", 9) == timedelta(days=1)
+    assert politica.prazo("cota_temporaria", 1) == timedelta(hours=12)
+    assert politica.prazo("cota_temporaria", 2) == timedelta(hours=24)
+    assert politica.prazo("cota_temporaria", 3) == timedelta(hours=24)
 
 
 # ------------------------------------------------ rodada completa (PG real)
@@ -123,7 +124,90 @@ def test_rodada_com_aviso_retem_vagas_cursor_fonte_e_reagenda(pg, monkeypatch):
     assert fonte["last_status"] == "deferred"
     assert estados == ["active", "active", "active"]  # vagas retidas
     assert status_job == "deferred"
-    # intervalo efetivo: 6 h no primeiro aviso
-    assert timedelta(hours=5, minutes=50) < fonte["faltam"] <= timedelta(hours=6)
+    # intervalo efetivo: 12 h no primeiro aviso
+    assert timedelta(hours=11, minutes=50) < fonte["faltam"] <= timedelta(hours=12)
     # enquanto suspensa, a fila nao cria job novo para ela
     assert db.enfileirar_coletas(pg) == 0
+
+
+class ClientePorPagina:
+    """Pagina 1 por GET; POST devolve a resposta indicada por numero da pagina."""
+    def __init__(self, respostas):
+        self.respostas = respostas
+        self.gets, self.posts = [], []
+
+    def get(self, url):
+        self.gets.append(url)
+        return 200, url, PAGINA_1
+
+    def post_form(self, url, dados):
+        self.posts.append(dados["pag"])
+        return 200, url, self.respostas[dados["pag"]]
+
+
+CARD_2 = CARD.replace("codvaga=111", "codvaga=222")
+
+
+def test_paginas_validas_seguidas_de_cota_persistem_e_adiam_na_mesma_rodada(pg):
+    with pg.cursor() as cur:
+        cur.execute("INSERT INTO crawler.sources (kind, url) VALUES "
+                    "('apinfo', %s) RETURNING id", (URL,))
+        sid = cur.fetchone()["id"]
+    antigas = [JobRecord(source="crawler:apinfo", company="E", title=f"V{i}",
+                         url=f"https://ex.test/{i}", external_id=str(i))
+               for i in range(3)]
+    db.gravar_vagas(pg, antigas, source_id=sid)
+    db.enfileirar_coletas(pg)
+    job = db.pegar_job(pg)
+    cliente = ClientePorPagina({"2": CARD_2, "3": AVISO_ACENTUADO})
+    cli._processar_job(pg, cliente, job)
+
+    assert cliente.posts == ["2", "3"]              # para na cota
+    with pg.cursor() as cur:
+        cur.execute("""SELECT enabled, pagina_cursor, last_status,
+                         suspension_reason, consecutive_failures,
+                         suspended_until - now() AS faltam
+                       FROM crawler.sources WHERE id=%s""", (sid,))
+        fonte = cur.fetchone()
+        cur.execute("SELECT identity_key, state FROM crawler.staging_jobs "
+                    "WHERE source_id=%s ORDER BY identity_key", (sid,))
+        vagas = {r["identity_key"]: r["state"] for r in cur.fetchall()}
+        cur.execute("SELECT status FROM crawler.crawl_jobs WHERE id=%s",
+                    (job["id"],))
+        status_job = cur.fetchone()["status"]
+        cur.execute("SELECT status, pagination_complete, jobs_found "
+                    "FROM crawler.runs WHERE source_id=%s", (sid,))
+        run = cur.fetchone()
+    assert fonte["enabled"] is True
+    assert fonte["pagina_cursor"] == 3              # pagina interrompida
+    assert fonte["last_status"] == "deferred"
+    assert fonte["suspension_reason"] == "cota_temporaria"
+    assert fonte["consecutive_failures"] == 1
+    assert timedelta(hours=11, minutes=50) < fonte["faltam"] <= timedelta(hours=12)
+    assert vagas == {"id:0": "active", "id:1": "active", "id:2": "active",
+                     "id:111": "active", "id:222": "active"}
+    assert status_job == "deferred"
+    assert run == {"status": "deferred", "pagination_complete": False,
+                   "jobs_found": 2}
+    assert db.enfileirar_coletas(pg) == 0           # suspensa: nada na fila
+
+
+def test_reincidencia_de_cota_adia_24_horas(pg):
+    with pg.cursor() as cur:
+        cur.execute("INSERT INTO crawler.sources (kind, url) VALUES "
+                    "('apinfo', %s) RETURNING id", (URL,))
+        sid = cur.fetchone()["id"]
+    db.enfileirar_coletas(pg)
+    cli._processar_job(pg, Cliente(AVISO), db.pegar_job(pg))   # 1a cota
+    with pg.cursor() as cur:
+        cur.execute("UPDATE crawler.sources SET suspended_until = now() - "
+                    "interval '1 second' WHERE id=%s", (sid,))
+    db.enfileirar_coletas(pg)
+    cli._processar_job(pg, Cliente(AVISO), db.pegar_job(pg))   # reincidencia
+    with pg.cursor() as cur:
+        cur.execute("""SELECT consecutive_failures,
+                         suspended_until - now() AS faltam
+                       FROM crawler.sources WHERE id=%s""", (sid,))
+        fonte = cur.fetchone()
+    assert fonte["consecutive_failures"] == 2
+    assert timedelta(hours=23, minutes=50) < fonte["faltam"] <= timedelta(hours=24)

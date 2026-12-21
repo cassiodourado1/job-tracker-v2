@@ -316,6 +316,25 @@ def _persistir(conn, fonte: dict, run_id: int, job: dict,
     if anomalia:
         motivos.append("queda anormal: fechamento suspenso")
     erro = "; ".join(motivos) or None
+    if resultado.adiamento:
+        # Restricao temporaria da fonte (ex.: cota) no meio da rodada: as
+        # vagas lidas e o cursor ja estao na transacao; o adiamento entra
+        # nela tambem. Sem fonte_ok: ele limparia a suspensao recem-gravada.
+        susp = db.suspender_fonte(conn, fonte["id"], resultado.adiamento,
+                                  erro or resultado.adiamento, None,
+                                  commit=False)
+        db.finalizar_run(
+            conn, run_id, susp["estado"], "partial",
+            pagination_complete=False, jobs_found=total, jobs_new=novas,
+            jobs_closed=fechadas_exp + fechadas_aus,
+            jobs_reactivated=reativadas, http_status=200, error=erro,
+            commit=False)
+        db.concluir_job(conn, job["id"], susp["estado"], erro, commit=False)
+        conn.commit()
+        print(f"{susp['estado']} {fonte['url']} vagas={total} novas={novas} "
+              f"[{resultado.adiamento}] ate {susp['ate']}: {erro}",
+              file=sys.stderr)
+        return
     # Coleta incompleta nao conta como execucao bem-sucedida: run, job e
     # fonte ficam 'partial', mesmo com as vagas vistas gravadas.
     status = "ok" if sucesso else "partial"

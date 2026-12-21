@@ -38,9 +38,9 @@ TEMPORARIOS = {
     "rede": (30 * 60.0, True, 1 * DIA),
     "robots_indisponivel": (1 * HORA, True, 1 * DIA),
     # Aviso de cota da fonte servido com HTTP 200 (sem card). Nao e
-    # bloqueio: a fonte so pede que a gente volte depois. Primeiro adiamento
-    # de 6 h (um ciclo do timer), dobra ate 1 dia.
-    "cota_temporaria": (6 * HORA, True, 1 * DIA),
+    # bloqueio: a fonte so pede que a gente volte depois. 12 h no primeiro
+    # aviso e 24 h na reincidencia.
+    "cota_temporaria": (12 * HORA, True, 1 * DIA),
 }
 
 
