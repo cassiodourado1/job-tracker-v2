@@ -392,3 +392,29 @@ companies:
   - {name: "Agencia Disco", url: "https://www.agenciadisco.com/trabalhe-conosco"}
   - {name: "Agencia FG", url: "https://agenciafg.trampos.co/"}
   - {name: "Nuvei", url: "https://apply.workable.com/nuvei/"}
+  # Lotes 1-12 Scape (21/12/2026): pronta_crawler validadas
+  - {name: "Agencia Fire", url: "https://uaifire.com/trabalhe-conosco/"}
+  - {name: "Bold", url: "https://bold.vagas.solides.com.br"}
+  - {name: "Degrau Publicidade", url: "https://vagas.degraupublicidade.com.br/jobs"}
+  - {name: "Ecommerce Objetivo", url: "https://ecommerceobjetivo.com.br/trabalhe-conosco/"}
+  - {name: "Ivoire", url: "https://vempraivoire.vagas.solides.com.br"}
+  - {name: "Komuh", url: "https://vagas.komuh.com/vagas/"}
+  - {name: "Macfor", url: "https://jobs.quickin.io/macfor"}
+  - {name: "Nacao Digital", url: "https://jobs.quickin.io/nacaodigital"}
+  - {name: "Smart Audience (Maio Marketing)", url: "https://maiomarketing.vagas.solides.com.br"}
+  - {name: "Surfe Digital", url: "https://surfedigital.vagas.solides.com.br"}
+  - {name: "Rvops", url: "https://rvops.vagas.solides.com.br"}
+  - {name: "Moldsoft", url: "https://moldsoftecnologia.vagas.solides.com.br"}
+  - {name: "Lume", url: "https://lumecomunicacao.vagas.solides.com.br"}
+  - {name: "Web Estrategica", url: "https://webestrategica.vagas.solides.com.br"}
+  - {name: "OSF Digital", url: "https://osf.digital/career/jobs/"}
+  - {name: "Get Commerce", url: "https://getcommerce.com.br/talentos/"}
+  - {name: "Instabuy", url: "https://www.instabuy.com.br/carreiras"}
+  - {name: "JoomPro", url: "https://apply.workable.com/joom/"}
+  - {name: "KOIN", url: "https://jobs.quickin.io/koin/jobs"}
+  - {name: "Tuna Pagamentos", url: "https://sites.google.com/tuna.uy/vagas"}
+  - {name: "GoBots", url: "https://gobots.vagas.solides.com.br"}
+  - {name: "First Tech", url: "https://firsttechtecnologia.vagas.solides.com.br"}
+  - {name: "WebPrice", url: "https://webglobal.com.br/carreiras/vagas/"}
+  - {name: "Estoca", url: "https://jobs.quickin.io/estoca/jobs"}
+  - {name: "Handover", url: "https://oihandover.com/trabalhe-conosco/"}
