@@ -164,7 +164,9 @@ describePg('configuração e prévia de candidatura por email', () => {
     const mine = await configured();
     const batch = await preview(mine, [2, 4]);
     const transport = new SimulatedTransport(SENDER);
-    const sender = new EmailSenderService(prisma, transport);
+    const sender = new EmailSenderService(prisma, transport, () =>
+      Promise.resolve(null),
+    );
 
     expect(batch.items[0]).toMatchObject({
       state: 'pronto',

@@ -109,6 +109,21 @@ export const envSchema = z.object({
    * Vazio: só entram as vagas Catho citadas em emails verificados.
    */
   CATHO_JOBS_FILE: optionalString,
+  /**
+   * Envio da candidatura por email pelo Gmail. DESLIGADO por padrão: sem isto,
+   * o app usa o simulador, que não registra candidatura nenhuma. Só a string
+   * "true" liga. Ver docs/guia-de-uso.md, "Candidatura por email".
+   */
+  CANDIDATURA_GMAIL_ENABLED: z.preprocess(
+    (value) => (typeof value === 'string' ? value.trim() === 'true' : value),
+    z.boolean().default(false),
+  ),
+  /** A única conta que o envio aceita: tem de ser o remetente do perfil. */
+  CANDIDATURA_GMAIL_ACCOUNT: optionalString,
+  /** Credenciais OAuth (escopo gmail.send). Nunca logadas. */
+  GMAIL_CLIENT_ID: optionalString,
+  GMAIL_CLIENT_SECRET: optionalString,
+  GMAIL_REFRESH_TOKEN: optionalString,
   IMAP_HOST: optionalString,
   IMAP_PORT: z.coerce.number().int().positive().default(993),
   IMAP_USER: optionalString,

@@ -27,5 +27,15 @@ export type SendOutcome =
 export interface EmailTransport {
   /** A conta desta máquina: só saem daqui itens aprovados com este remetente. */
   readonly senderAddress: string;
+  /**
+   * Se um aceite vira candidatura registrada (`aplicado`, com a data e o
+   * evento). Só o Gmail real responde `true`. O simulador do app responde
+   * `false`: registrar "aplicado" para algo que nunca saiu seria mentira no
+   * seu acompanhamento.
+   */
+  readonly registersApplication: boolean;
   send(email: OutgoingEmail): Promise<SendOutcome>;
 }
+
+/** Como a fila ganha um transporte para cada remetente. Token de DI. */
+export type EmailTransportFactory = (senderAddress: string) => EmailTransport;

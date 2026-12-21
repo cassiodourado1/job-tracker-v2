@@ -13,21 +13,34 @@ import type {
  */
 export type SimulatedBehavior = 'aceita' | 'recusa' | 'perde_resposta';
 
+export interface SimulatedOptions {
+  behaviorFor?: (email: OutgoingEmail) => SimulatedBehavior;
+  /**
+   * Nos testes: `true`, para exercitar o registro de candidatura como o Gmail
+   * faria. No app: `false` (ver `EmailTransport.registersApplication`).
+   */
+  registersApplication?: boolean;
+}
+
 /**
  * Transporte que não fala com rede nenhuma: guarda as mensagens em memória.
  *
- * Não está registrado no módulo do Nest de propósito. Ligado no app de
- * verdade, ele marcaria como aceita uma candidatura que nunca saiu.
+ * No app, a fábrica só o entrega sem configuração explícita do Gmail, e com
+ * `registersApplication: false`: o item fica `aceito` com id simulado, mas
+ * nenhuma candidatura é registrada.
  */
 export class SimulatedTransport implements EmailTransport {
   readonly sent: OutgoingEmail[] = [];
+  readonly registersApplication: boolean;
+  private readonly behaviorFor: (email: OutgoingEmail) => SimulatedBehavior;
 
   constructor(
     readonly senderAddress: string,
-    private readonly behaviorFor: (
-      email: OutgoingEmail,
-    ) => SimulatedBehavior = () => 'aceita',
-  ) {}
+    options: SimulatedOptions = {},
+  ) {
+    this.behaviorFor = options.behaviorFor ?? (() => 'aceita');
+    this.registersApplication = options.registersApplication ?? true;
+  }
 
   send(email: OutgoingEmail): Promise<SendOutcome> {
     const behavior = this.behaviorFor(email);

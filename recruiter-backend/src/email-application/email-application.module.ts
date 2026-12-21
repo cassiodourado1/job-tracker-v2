@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env';
 import { pendingDevScoutKeys } from '../job/discovery/pending-devscout-keys';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProfileModule } from '../profile/profile.module';
@@ -12,7 +14,7 @@ import {
 import { EmailPreviewService } from './email-preview.service';
 import { EmailSetupController } from './email-setup.controller';
 import { EmailSetupService } from './email-setup.service';
-import { SimulatedTransport } from './transport/simulated-transport';
+import { createEmailTransportFactory } from './transport/transport-factory';
 import { StoredJobEmailAdSource } from './stored-job-ad.source';
 import {
   PENDING_DEVSCOUT_KEYS,
@@ -22,10 +24,10 @@ import {
 /**
  * Candidatura por email: configuração, prévia, confirmação e envio.
  *
- * O único transporte é o SIMULADO: nenhuma rede é usada e nenhuma mensagem sai
- * da máquina. Os itens "aceito" que ele gera são simulados (providerMessageId
- * começa com "simulado-"), e a tela diz isso. O Gmail entra na C5, trocando a
- * fábrica abaixo.
+ * Sem `CANDIDATURA_GMAIL_ENABLED=true`, o transporte é o SIMULADO: nenhuma rede
+ * é usada, nenhuma mensagem sai, e a candidatura NÃO é registrada como
+ * aplicada. Com a flag, o Gmail, com todas as credenciais e a conta igual ao
+ * remetente. Ver `transport/transport-factory.ts` e o guia.
  */
 @Module({
   // ProfileModule pelo ProfileExistsPipe, que injeta o ProfileService.
@@ -39,8 +41,15 @@ import {
     SentHistoryService,
     {
       provide: EMAIL_TRANSPORT_FACTORY,
-      useValue: (senderAddress: string) =>
-        new SimulatedTransport(senderAddress),
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) =>
+        createEmailTransportFactory({
+          enabled: config.get('CANDIDATURA_GMAIL_ENABLED', { infer: true }),
+          account: config.get('CANDIDATURA_GMAIL_ACCOUNT', { infer: true }),
+          clientId: config.get('GMAIL_CLIENT_ID', { infer: true }),
+          clientSecret: config.get('GMAIL_CLIENT_SECRET', { infer: true }),
+          refreshToken: config.get('GMAIL_REFRESH_TOKEN', { infer: true }),
+        }),
     },
     // Sem fontes confirmadas (M1), o `find` devolve null e a vaga bloqueia.
     {

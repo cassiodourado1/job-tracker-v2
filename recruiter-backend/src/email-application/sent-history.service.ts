@@ -27,7 +27,16 @@ export class SentHistoryService {
     private readonly pendingDevScout: () => Promise<Set<string>>,
   ) {}
 
-  async load(profileId: string): Promise<SentHistory> {
+  /**
+   * `previa`: o que está na prévia conta tudo, inclusive a fila, para a
+   * revisão não deixar pôr a mesma vaga duas vezes. `envio`: a revalidação
+   * antes de sair. Ali a fila NÃO bloqueia: um item na fila pode ser irmão
+   * de outro que você já aceitou ao revisar, e nenhum dos dois saiu ainda.
+   */
+  async load(
+    profileId: string,
+    mode: HistoryMode = 'previa',
+  ): Promise<SentHistory> {
     const [applications, items, pendingKeys] = await Promise.all([
       this.prisma.application.findMany({
         where: { profileId, ...active },
@@ -41,7 +50,11 @@ export class SentHistoryService {
         },
       }),
       this.prisma.emailBatchItem.findMany({
-        where: { profileId, reservationKey: { not: null } },
+        where: {
+          profileId,
+          reservationKey: { not: null },
+          ...(mode === 'envio' && { state: { not: 'na_fila' } }),
+        },
         select: { jobUrl: true, company: true, title: true, state: true },
       }),
       this.pendingDevScout(),
@@ -90,6 +103,8 @@ export class SentHistoryService {
     return history;
   }
 }
+
+export type HistoryMode = 'previa' | 'envio';
 
 export class SentHistory {
   readonly sentUrls = new Set<string>();

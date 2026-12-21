@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import type { EmailItemState } from '@recruit/shared';
+import type { Prisma } from '../generated/prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
+import type { QueuedItem } from './dispatch-guard';
 import { statesBefore } from './item-state';
 import { composeOutgoing } from './outgoing';
+import { registerSentApplication } from './sent-registration';
 import type { EmailTransport, SendOutcome } from './transport/email-transport';
 
 /**
@@ -14,13 +17,42 @@ import type { EmailTransport, SendOutcome } from './transport/email-transport';
 const STALE_AFTER_MS = 10 * 60 * 1000;
 
 /**
+ * Revalidação feita ANTES de o item sair. Devolve o motivo da suspensão, ou
+ * `null` para seguir. Ver `DispatchGuard`.
+ */
+export type QueueCheck = (item: QueuedItem) => Promise<string | null>;
+
+/** O item como o envio o lê: com o PDF aprovado, conferido na hora de enviar. */
+const claimInclude = {
+  resumeFile: {
+    select: {
+      id: true,
+      fileName: true,
+      version: true,
+      sha256: true,
+      content: true,
+    },
+  },
+} satisfies Prisma.EmailBatchItemInclude;
+
+type ClaimedRow = Prisma.EmailBatchItemGetPayload<{
+  include: typeof claimInclude;
+}>;
+
+type Claimed =
+  | { kind: 'vazia' }
+  | { kind: 'suspenso' }
+  | { kind: 'pronto'; item: ClaimedRow & { attemptId: string } };
+
+/**
  * Tira da fila e entrega ao transporte, um item por vez.
  *
- * A ordem é o que importa: o item vira `enviando` e isso é GRAVADO antes de
- * falar com o provedor. Se o processo morrer no meio, o banco diz "talvez
- * tenha saído", e nunca "ainda não saiu", que levaria a um segundo envio.
- *
- * Fora do módulo do Nest até existir um transporte de verdade (C5).
+ * A ordem é o que importa, e vale para cada item:
+ * 1. Revalidação e troca de `na_fila` para `enviando`, na MESMA transação com
+ *    a linha travada. Suspensão vira `cancelado` aqui, antes de qualquer rede.
+ * 2. `enviando` é GRAVADO antes de falar com o provedor. Se o processo morrer
+ *    no meio, o banco diz "talvez tenha saído", e nunca "ainda não saiu".
+ * 3. Aceite, recusa ou incerto são gravados só pela própria tentativa.
  */
 export class EmailSenderService {
   private readonly logger = new Logger(EmailSenderService.name);
@@ -29,9 +61,13 @@ export class EmailSenderService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly transport: EmailTransport,
+    private readonly check: QueueCheck,
   ) {}
 
-  /** Esvazia a fila. Chamar de novo enquanto roda espera a mesma rodada. */
+  /**
+   * Esvazia a fila. Chamar de novo enquanto roda espera a mesma rodada, e
+   * assim dois disparos no mesmo processo nunca mandam em paralelo.
+   */
   drain(): Promise<number> {
     this.draining ??= this.drainQueue().finally(() => {
       this.draining = null;
@@ -70,18 +106,21 @@ export class EmailSenderService {
     return processed;
   }
 
+  /** `false` quando a fila acabou. Item suspenso conta como passagem. */
   private async processNext(): Promise<boolean> {
     const attemptId = randomUUID();
-    const itemId = await this.claim(attemptId);
+    const claimed = await this.claim(attemptId);
 
-    if (!itemId) {
+    if (claimed.kind === 'vazia') {
       return false;
     }
 
-    const item = await this.prisma.emailBatchItem.findUniqueOrThrow({
-      where: { id: itemId },
-      include: { resumeFile: { select: { fileName: true, content: true } } },
-    });
+    if (claimed.kind === 'suspenso') {
+      return true;
+    }
+
+    const { item } = claimed;
+    const itemId = item.id;
     const composed = composeOutgoing(item);
 
     // Nada saiu, e isso é certo: recusado, com a vaga liberada.
@@ -106,10 +145,7 @@ export class EmailSenderService {
     }
 
     if (outcome.outcome === 'aceito') {
-      await this.settle(itemId, attemptId, 'aceito', {
-        failure: null,
-        providerMessageId: outcome.providerMessageId,
-      });
+      await this.accept(item, attemptId, outcome.providerMessageId);
     } else {
       await this.settle(itemId, attemptId, 'recusado', {
         failure: outcome.reason,
@@ -120,11 +156,11 @@ export class EmailSenderService {
   }
 
   /**
-   * Pega o próximo item deste remetente. `SKIP LOCKED` faz duas instâncias
-   * pegarem itens diferentes, em vez do mesmo.
+   * Pega o próximo item deste remetente e decide, com ele travado, se ele sai.
+   * `SKIP LOCKED` faz duas instâncias pegarem itens diferentes, em vez do mesmo.
    */
-  private claim(attemptId: string): Promise<string | null> {
-    return this.prisma.$transaction(async (tx) => {
+  private claim(attemptId: string): Promise<Claimed> {
+    return this.prisma.$transaction(async (tx): Promise<Claimed> => {
       const [next] = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "EmailBatchItem"
         WHERE "state" = 'na_fila'
@@ -134,15 +170,89 @@ export class EmailSenderService {
         FOR UPDATE SKIP LOCKED`;
 
       if (!next) {
-        return null;
+        return { kind: 'vazia' };
+      }
+
+      const row = await tx.emailBatchItem.findUniqueOrThrow({
+        where: { id: next.id },
+        include: claimInclude,
+      });
+
+      const reason = await this.check(row);
+
+      if (reason) {
+        await tx.emailBatchItem.update({
+          where: { id: row.id },
+          data: {
+            state: 'cancelado',
+            reservationKey: null,
+            failure: reason,
+            finishedAt: new Date(),
+          },
+        });
+
+        return { kind: 'suspenso' };
       }
 
       await tx.emailBatchItem.update({
-        where: { id: next.id },
+        where: { id: row.id },
         data: { state: 'enviando', attemptId, sendingAt: new Date() },
       });
 
-      return next.id;
+      return { kind: 'pronto', item: { ...row, attemptId } };
+    });
+  }
+
+  /**
+   * Aceite do provedor: grava `aceito` e, no transporte que registra, a
+   * candidatura. Tudo numa transação, e só se esta tentativa ainda é a dona
+   * do item. Repetir não registra de novo.
+   */
+  private async accept(
+    item: ClaimedRow,
+    attemptId: string,
+    providerMessageId: string,
+  ): Promise<void> {
+    const now = new Date();
+
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.emailBatchItem.updateMany({
+        where: {
+          id: item.id,
+          attemptId,
+          state: { in: statesBefore('aceito') },
+        },
+        data: {
+          state: 'aceito',
+          failure: null,
+          providerMessageId,
+          finishedAt: now,
+        },
+      });
+
+      if (count === 0 || !this.transport.registersApplication) {
+        return;
+      }
+
+      // `recipient`, `resumeFile` e o resto vêm do item aprovado, nunca de
+      // configuração atual.
+      await registerSentApplication(
+        tx,
+        {
+          profileId: item.profileId,
+          jobUrl: item.jobUrl,
+          company: item.company,
+          title: item.title,
+          recipient: item.recipient ?? '',
+          resume: {
+            fileName: item.resumeFile?.fileName ?? '',
+            version: item.resumeFile?.version ?? 0,
+            sha256: item.resumeSha256 ?? '',
+          },
+          providerMessageId,
+        },
+        now,
+      );
     });
   }
 
@@ -150,8 +260,8 @@ export class EmailSenderService {
   private async settle(
     itemId: string,
     attemptId: string,
-    state: Extract<EmailItemState, 'aceito' | 'recusado' | 'incerto'>,
-    data: { failure: string | null; providerMessageId?: string },
+    state: Extract<EmailItemState, 'recusado' | 'incerto'>,
+    data: { failure: string },
   ): Promise<void> {
     await this.prisma.emailBatchItem.updateMany({
       where: { id: itemId, attemptId, state: { in: statesBefore(state) } },
@@ -159,7 +269,7 @@ export class EmailSenderService {
         ...data,
         state,
         finishedAt: state === 'incerto' ? null : new Date(),
-        // Recusa definitiva libera a vaga; aceito e incerto a seguram.
+        // Recusa definitiva libera a vaga; incerto a segura.
         ...(state === 'recusado' && { reservationKey: null }),
       },
     });

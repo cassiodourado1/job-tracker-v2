@@ -10,6 +10,9 @@ import { sha256 } from './outgoing';
 import { SimulatedTransport } from './transport/simulated-transport';
 import type { SimulatedBehavior } from './transport/simulated-transport';
 
+/** Estes specs testam a fila e o banco; a revalidação tem a sua suíte. */
+const semRevisao = () => Promise.resolve(null);
+
 /**
  * Da prévia ao resultado, com Postgres de verdade e provedor simulado. Tudo
  * SINTÉTICO (`.example`): nenhuma mensagem sai da máquina.
@@ -126,10 +129,13 @@ describePg('candidatura por email, da prévia ao envio simulado', () => {
   function simulator(behavior?: SimulatedBehavior, client = prisma) {
     const transport = new SimulatedTransport(
       SENDER,
-      behavior && (() => behavior),
+      behavior ? { behaviorFor: () => behavior } : {},
     );
 
-    return { transport, sender: new EmailSenderService(client, transport) };
+    return {
+      transport,
+      sender: new EmailSenderService(client, transport, semRevisao),
+    };
   }
 
   const states = (batch: EmailBatch) => batch.items.map((item) => item.state);
@@ -429,7 +435,7 @@ describePg('candidatura por email, da prévia ao envio simulado', () => {
     await batches.confirm(preview.id, approve(preview));
     const other = new SimulatedTransport('outra@remetente.example');
 
-    await new EmailSenderService(prisma, other).drain();
+    await new EmailSenderService(prisma, other, semRevisao).drain();
 
     expect(other.sent).toHaveLength(0);
   });

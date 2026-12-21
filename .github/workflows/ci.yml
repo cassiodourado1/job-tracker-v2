@@ -74,11 +74,14 @@ jobs:
       # aceita isso com --experimental-vm-modules. Rodam aqui, com o service:
       # o contrato do crawler e a candidatura por email (reserva, concorrência
       # e provedor simulado; nenhuma mensagem sai).
+      # O transformIgnorePatterns deixa o Jest transformar @nestjs/config, que
+      # é só ESM: sem ele, prisma.service.ts não carrega e o passo quebra.
+      # Mesmo comando de `npm run test:prisma -w recruiter-backend`.
       - name: Backend — specs com Prisma de verdade
         working-directory: recruiter-backend
         env:
           NODE_OPTIONS: --experimental-vm-modules
-        run: npx jest --testPathPatterns=prisma.spec --testPathIgnorePatterns=/node_modules/ --verbose
+        run: npx jest --testPathPatterns=prisma.spec --testPathIgnorePatterns=/node_modules/ --transformIgnorePatterns "/node_modules/(?!@nestjs/config/)" --verbose
 
       - name: Backend — testes
         working-directory: recruiter-backend
