@@ -27,7 +27,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from urllib.parse import urljoin, urlparse
 
-from .http_client import PoliteClient
+from .http_client import BlockedError, FalhaTemporaria, PoliteClient
 from .models import JobRecord, ResultadoColeta
 
 MAX_PAGINAS = 20
@@ -418,7 +418,49 @@ def coletar_breezy(client: PoliteClient, board_url: str,
         return []
     if status != 200:
         raise RuntimeError(f"HTTP {status} em {url}")
-    return parse_breezy(texto, slug, empresa)
+    vagas = parse_breezy(texto, slug, empresa)
+    if vagas:
+        _datas_breezy(client, slug, vagas)
+    return vagas
+
+
+def _datas_breezy(client: PoliteClient, slug: str,
+                  vagas: list[JobRecord]) -> None:
+    """Data de publicacao pelo JSON publico do board (/json), UMA requisicao
+    por rodada para todas as vagas: a pagina da vaga no Breezy nao declara
+    data (sem JSON-LD), entao buscar detalhe vaga a vaga so gastaria
+    requisicao. Bloqueio propaga; qualquer outra falha deixa sem data."""
+    try:
+        status, _final, texto = client.get(f"https://{slug}.breezy.hr/json")
+    except (BlockedError, FalhaTemporaria):
+        raise
+    except Exception:
+        return
+    if status != 200:
+        return
+    try:
+        itens = json.loads(texto)
+    except ValueError:
+        return
+    if not isinstance(itens, list):
+        return
+    datas = {}
+    for item in itens:
+        if isinstance(item, dict) and isinstance(item.get("id"), str):
+            datas[item["id"]] = _data_iso(item.get("published_date"))
+    for vaga in vagas:
+        if vaga.published_at is None and datas.get(vaga.external_id):
+            vaga.published_at = datas[vaga.external_id]
+
+
+def _data_iso(valor) -> datetime | None:
+    if not isinstance(valor, str) or not valor.strip():
+        return None
+    try:
+        data = datetime.fromisoformat(valor.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return data if data.tzinfo else data.replace(tzinfo=timezone.utc)
 
 
 ADAPTADORES_BR = {"quickin": coletar_quickin, "abler": coletar_abler,
