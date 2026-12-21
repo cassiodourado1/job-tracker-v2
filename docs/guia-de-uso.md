@@ -332,10 +332,12 @@ curl -X POST -H 'Content-Type: application/json' \
 
 **Preparar** (ícone de ajustes ao lado do seu nome, *Configurações*):
 
-1. Em **Remetente**, preencha nome, email, assinatura e limite diário.
-2. Em **Currículos em PDF**, guarde um arquivo por versão do currículo.
-3. Em **Modelos de mensagem**, crie um modelo por função e idioma, cada um com
-   o PDF dele. Os botões *+ Empresa*, *+ Cargo da vaga* e os demais inserem a
+1. Em **Remetente**, preencha nome, email, assinatura e limite diário. Se você
+   ainda não tem modelo, salvar cria o **Modelo padrão**, em português.
+2. Em **Currículos em PDF**, guarde um arquivo por versão do currículo. O
+   primeiro já entra no modelo padrão, e isso basta para começar.
+3. Em **Modelos de mensagem**, se quiser, crie um modelo por função e idioma,
+   cada um com o PDF dele. O texto inicial vem escrito no idioma escolhido. Os botões *+ Empresa*, *+ Cargo da vaga* e os demais inserem a
    variável no ponto do cursor. **Ver com vaga de exemplo** mostra o resultado.
 
 **Candidatar-se**, em *Vagas → Buscar* (as vagas do crawler precisam de

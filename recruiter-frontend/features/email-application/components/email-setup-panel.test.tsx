@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { EmailSetup } from "@recruit/shared";
+import { STARTER_TEXT, type EmailSetup } from "@recruit/shared";
 import * as actions from "@/features/email-application/actions";
 import { EmailSetupPanel } from "./email-setup-panel";
 
@@ -160,6 +160,22 @@ describe("EmailSetupPanel", () => {
         screen.getByRole("group", { name: "Inserir variável em Assunto" }),
       ).queryByRole("button", { name: "+ Link do GitHub" }),
     ).toBeNull();
+  });
+
+  it("modelo novo já vem escrito, no idioma escolhido, sem apagar o que você mudou", () => {
+    show(empty);
+    fireEvent.click(screen.getByRole("button", { name: "Novo modelo" }));
+
+    const subject = screen.getByLabelText<HTMLInputElement>("Assunto");
+    const body = screen.getByLabelText<HTMLTextAreaElement>("Mensagem");
+    expect(body.value).toBe(STARTER_TEXT.pt.body);
+
+    fireEvent.change(subject, { target: { value: "Meu assunto" } });
+    fireEvent.change(screen.getByLabelText("Idioma"), {
+      target: { value: "en" },
+    });
+    expect(body.value).toBe(STARTER_TEXT.en.body);
+    expect(subject.value).toBe("Meu assunto");
   });
 
   it("apagar pede confirmação", async () => {

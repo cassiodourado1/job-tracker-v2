@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import {
   BODY_VARIABLES,
+  STARTER_TEXT,
   SUBJECT_VARIABLES,
   templateLanguageSchema,
 } from "@recruit/shared";
@@ -45,8 +46,8 @@ export function TemplateEditor({
     name: template?.name ?? "",
     role: template?.role ?? "",
     language: template?.language ?? ("pt" as TemplateLanguage),
-    subject: template?.subject ?? "Candidatura para {job_title}: {sender_name}",
-    body: template?.body ?? "",
+    subject: template?.subject ?? STARTER_TEXT.pt.subject,
+    body: template?.body ?? STARTER_TEXT.pt.body,
     resumeFileId: template?.resumeFileId ?? files[0]?.id ?? "",
   });
   const [preview, setPreview] = useState<TemplatePreview | null>(null);
@@ -58,6 +59,24 @@ export function TemplateEditor({
   // afirmaria uma mensagem que não é mais a que sairia.
   const set = (field: keyof typeof draft) => (value: string) => {
     setDraft((current) => ({ ...current, [field]: value }));
+    setPreview(null);
+  };
+
+  /** O texto inicial acompanha o idioma; o que você já escreveu fica. */
+  const setLanguage = (value: string) => {
+    const language = templateLanguageSchema.parse(value);
+
+    setDraft((current) => {
+      const from = STARTER_TEXT[current.language];
+      const to = STARTER_TEXT[language];
+
+      return {
+        ...current,
+        language,
+        subject: current.subject === from.subject ? to.subject : current.subject,
+        body: current.body === from.body ? to.body : current.body,
+      };
+    });
     setPreview(null);
   };
 
@@ -127,7 +146,7 @@ export function TemplateEditor({
         <Field
           label="Idioma"
           value={draft.language}
-          onValueChange={set("language")}
+          onValueChange={setLanguage}
           error={errors.language}
         >
           {templateLanguageSchema.options.map((language) => (

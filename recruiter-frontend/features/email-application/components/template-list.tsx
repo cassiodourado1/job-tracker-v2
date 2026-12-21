@@ -78,7 +78,8 @@ export function TemplateList({
 
       {templates.length === 0 && editing !== "novo" && (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Nenhum modelo ainda. Crie um por função e idioma.
+          Nenhum modelo ainda. Salvar o remetente cria um modelo padrão, que
+          você pode editar ou duplicar.
         </p>
       )}
 

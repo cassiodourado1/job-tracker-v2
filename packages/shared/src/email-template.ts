@@ -185,6 +185,41 @@ export const templateLanguageSchema = z.enum(['pt', 'en', 'es']);
 
 export type TemplateLanguage = z.infer<typeof templateLanguageSchema>;
 
+/**
+ * Texto com que se começa: o modelo criado junto com o remetente e o
+ * formulário de modelo novo. Só usa o que toda vaga elegível tem, então não
+ * bloqueia por falta de link no perfil, e não afirma experiência nenhuma.
+ */
+export const STARTER_TEXT: Record<
+  TemplateLanguage,
+  { subject: string; body: string }
+> = {
+  pt: {
+    subject: 'Candidatura para {job_title}: {sender_name}',
+    body: `Olá, equipe {company}.
+
+Tenho interesse na vaga de {job_title} e envio meu currículo em anexo.
+
+Fico à disposição para conversar.`,
+  },
+  en: {
+    subject: 'Application for {job_title}: {sender_name}',
+    body: `Hello, {company} team.
+
+I am interested in the {job_title} position. My resume is attached.
+
+I am available to talk at your convenience.`,
+  },
+  es: {
+    subject: 'Candidatura para {job_title}: {sender_name}',
+    body: `Hola, equipo de {company}.
+
+Me interesa la vacante de {job_title} y adjunto mi currículum.
+
+Quedo a disposición para conversar.`,
+  },
+};
+
 const templateFields = {
   name: z
     .string()

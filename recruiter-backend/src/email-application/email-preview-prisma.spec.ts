@@ -189,6 +189,54 @@ describePg('configuração e prévia de candidatura por email', () => {
     );
   });
 
+  it('primeira vez: o remetente cria o modelo padrão, o primeiro PDF entra nele, e a vaga fica pronta', async () => {
+    const { id: profileId } = await prisma.profile.create({
+      data: { name: 'Pessoa Exemplo' },
+    });
+    const save = () =>
+      setup.saveSettings({
+        profileId,
+        senderName: 'Pessoa Exemplo',
+        senderAddress: SENDER,
+        signature: '{sender_name}',
+        dailyLimit: 10,
+      });
+
+    await Promise.all([save(), save()]);
+    const file = await setup.uploadFile({
+      profileId,
+      fileName: 'curriculo.pdf',
+      contentBase64: pdf('primeiro'),
+    });
+    await save();
+
+    const { templates } = await setup.setup(profileId);
+    expect(templates).toHaveLength(1);
+    expect(templates[0]).toMatchObject({
+      name: 'Modelo padrão',
+      resumeFileId: file.id,
+    });
+
+    const batch = await previews.preview({
+      profileId,
+      items: [{ jobUrl: url(1), templateId: templates[0].id, adjustments: {} }],
+    });
+    expect(batch.items[0]).toMatchObject({
+      state: 'pronto',
+      subject: 'Candidatura para Pessoa Desenvolvedora: Pessoa Exemplo',
+    });
+
+    // PDF novo é outra versão: não troca o que já está no modelo.
+    await setup.uploadFile({
+      profileId,
+      fileName: 'outro.pdf',
+      contentBase64: pdf('segundo'),
+    });
+    expect((await setup.setup(profileId)).templates[0].resumeFileId).toBe(
+      file.id,
+    );
+  });
+
   it('ensaio no simulador: o mesmo lote não confirma duas vezes, e um novo teste é permitido', async () => {
     const mine = await configured();
     // Do jeito que o app liga o simulador (transport-factory): sem registro de
@@ -400,7 +448,9 @@ describePg('configuração e prévia de candidatura por email', () => {
       data: { body: 'Olá, {{company}}.' },
     });
 
-    expect((await setup.setup(mine.profileId)).templates).toHaveLength(1);
+    expect(
+      (await setup.setup(mine.profileId)).templates.map(({ id }) => id),
+    ).toContain(mine.template.id);
     const batch = await preview(mine, [1]);
     expect(batch.items[0].state).toBe('bloqueado');
     expect(reasons(batch)).toEqual(['variavel_malformada']);
@@ -591,7 +641,9 @@ describePg('configuração e prévia de candidatura por email', () => {
     ).toEqual(['pdf_ausente']);
 
     const seen = await setup.setup(other.profileId);
-    expect(seen.templates.map((item) => item.id)).toEqual([other.template.id]);
+    const templateIds = seen.templates.map((item) => item.id);
+    expect(templateIds).toContain(other.template.id);
+    expect(templateIds).not.toContain(mine.template.id);
     expect(seen.resumeFiles.map((item) => item.id)).toEqual([other.file.id]);
   });
 

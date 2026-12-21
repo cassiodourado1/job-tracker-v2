@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { emailSettingsSchema } from '@recruit/shared';
+import { emailSettingsSchema, STARTER_TEXT } from '@recruit/shared';
 import type {
   EmailSettings,
   EmailSetup,
@@ -65,18 +65,42 @@ export class EmailSetupService {
     };
   }
 
+  /** Salva o remetente e, sem modelo nenhum, já deixa um pronto para usar. */
   async saveSettings({
     profileId,
     ...settings
   }: SaveEmailSettingsInput): Promise<EmailSettings> {
-    await this.assertProfile(profileId);
-    const row = await this.prisma.emailApplicationSettings.upsert({
-      where: { profileId },
-      create: { profileId, ...settings },
-      update: settings,
-    });
+    return this.prisma.$transaction(async (tx) => {
+      // Clique duplo não pode criar dois modelos.
+      await lockProfile(tx, profileId);
 
-    return emailSettingsSchema.parse(row);
+      const row = await tx.emailApplicationSettings.upsert({
+        where: { profileId },
+        create: { profileId, ...settings },
+        update: settings,
+      });
+
+      if ((await tx.emailTemplate.count({ where: { profileId } })) === 0) {
+        const file = await tx.resumeFile.findFirst({
+          where: { profileId },
+          orderBy: { version: 'desc' },
+          select: { id: true },
+        });
+
+        await tx.emailTemplate.create({
+          data: {
+            profileId,
+            name: 'Modelo padrão',
+            role: 'Geral',
+            language: 'pt',
+            ...STARTER_TEXT.pt,
+            resumeFileId: file?.id ?? null,
+          },
+        });
+      }
+
+      return emailSettingsSchema.parse(row);
+    });
   }
 
   async createTemplate(input: SaveEmailTemplateInput): Promise<EmailTemplate> {
@@ -168,19 +192,27 @@ export class EmailSetupService {
         _max: { version: true },
       });
 
-      return toFileDto(
-        await tx.resumeFile.create({
-          data: {
-            profileId,
-            version: (latest._max.version ?? 0) + 1,
-            fileName,
-            sha256: hash,
-            sizeBytes: content.length,
-            content,
-          },
-          select: fileSelect,
-        }),
-      );
+      const created = await tx.resumeFile.create({
+        data: {
+          profileId,
+          version: (latest._max.version ?? 0) + 1,
+          fileName,
+          sha256: hash,
+          sizeBytes: content.length,
+          content,
+        },
+        select: fileSelect,
+      });
+
+      // O primeiro PDF entra nos modelos que esperavam por um, como o padrão.
+      if (created.version === 1) {
+        await tx.emailTemplate.updateMany({
+          where: { profileId, resumeFileId: null },
+          data: { resumeFileId: created.id },
+        });
+      }
+
+      return toFileDto(created);
     });
   }
 
