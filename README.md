@@ -1,33 +1,69 @@
 # Job Tracker
 
-Organize sua busca de emprego em um só lugar: encontre vagas, registre
-candidaturas, acompanhe respostas por email e veja quais fontes estão trazendo
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
+![TypeScript 5](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)
+![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
+![NestJS 11](https://img.shields.io/badge/NestJS-11-E0234E?logo=nestjs&logoColor=white)
+![Prisma 7](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+
+Organize sua busca de emprego em um só lugar: encontre vagas de várias fontes,
+candidate-se por email a uma ou várias de uma vez, registre as candidaturas
+feitas nos portais, acompanhe as respostas e veja quais fontes estão trazendo
 resultado. A proposta é registrar uma candidatura ou mudar seu status em menos
 de 30 segundos.
 
-Aplicação pessoal, executada na sua máquina, com Next.js, NestJS e PostgreSQL.
-As integrações com Gmail e Claude são opcionais.
+Aplicação pessoal e de código aberto, executada na sua máquina, com Next.js,
+NestJS e PostgreSQL. O coletor de vagas em Python e as integrações com Gmail e
+Claude são opcionais.
 
 > **Uso local, sem login.** Interface, API e banco usam `127.0.0.1`.
 > Os perfis pertencem ao mesmo usuário; não são contas separadas.
 > Publicar o código no GitHub não exige expor o aplicativo na internet.
 > A aplicação não está preparada para hospedagem pública ou uso compartilhado.
 
-![Painel do mercado de vagas](docs/images/mercado.webp)
+[Demonstração](#demonstração) · [Funcionalidades](#funcionalidades) ·
+[Candidatura por email](#candidatura-por-email-em-lote) ·
+[Cobertura de vagas](#cobertura-de-vagas) · [Instalação](#instalação) ·
+[Arquitetura](#arquitetura) ·
+[Segurança e privacidade](#segurança-e-privacidade) ·
+[Guia de uso](docs/guia-de-uso.md)
 
-[Instalação](#instalação) · [Funcionalidades](#funcionalidades) ·
-[Arquitetura](#arquitetura) · [Guia de uso](docs/guia-de-uso.md)
+## Demonstração
+
+[![Etapa 6 do tour guiado, sobre a tela de candidatura por email. Clique para assistir ao vídeo no LinkedIn](docs/images/demonstracao-tour.webp)](https://www.linkedin.com/feed/update/urn:li:activity:7540971029683281920/)
+
+**[▶ Assista ao vídeo de demonstração no LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7540971029683281920/)**
+
+A imagem é uma captura da aplicação com um perfil fictício. Sobre a
+infraestrutura do crawler, leia também a publicação
+[Muse e Oracle Cloud: servidores gratuitos para automação de vagas](https://lnkd.in/p/e2F7FBsX).
 
 ## Como funciona
 
 1. Crie um perfil e preencha ou importe seu currículo.
 2. Configure os termos de busca e as empresas que deseja acompanhar.
-3. Salve as vagas que interessam e registre as candidaturas enviadas.
+3. Salve as vagas que interessam. Candidate-se no portal da empresa e registre
+   aqui, ou por email, quando o anúncio pede o currículo num endereço.
 4. Se conectar o Gmail, sincronize os emails dos processos seletivos.
 5. Revise sugestões de status e acompanhe pendências e métricas.
 
-A candidatura é enviada por você, no portal da empresa. O preenchimento
-assistido para antes do envio. Sugestões de status por IA precisam de confirmação.
+Nos portais, quem envia a candidatura é você: o preenchimento assistido para
+antes do envio. Por email, nada sai sem a sua revisão e confirmação, e o envio é
+[simulado por padrão](#envio-simulado-e-envio-real). Sugestões de status por IA
+precisam de confirmação.
+
+### Tour guiado
+
+No primeiro acesso, um tour de oito etapas percorre a jornada: boas-vindas,
+perfil, busca, compatibilidade, organização, candidatura por email, resultados e
+o primeiro passo em Vagas. Dá para avançar, voltar ou pular, também pelo teclado.
+O tour não usa IA nem grava nada no servidor. Para rever, abra **Configurações**, no topo, e
+clique em **Rever o tour do Job Tracker**. Detalhes em
+[docs/tour-guiado.md](docs/tour-guiado.md).
 
 ## Funcionalidades
 
@@ -36,6 +72,7 @@ assistido para antes do envio. Sugestões de status por IA precisam de confirma�
 | Vagas | Busca em várias fontes, filtros (inclusive aderência mínima), relevância por código, porcentagem de match calculada por código, agrupamento de anúncios, salvar e descartar | Nenhuma; alertas do LinkedIn dependem do email |
 | Mercado | Vagas por período, fonte, empresa, tecnologia e modalidade | Nenhuma |
 | Candidaturas | Cadastro, status, histórico, notas e cópia do currículo registrado como enviado | Nenhuma |
+| Candidatura por email | Seleção de uma ou várias vagas, modelos com variáveis, currículo em PDF por lote ou por vaga, revisão, limite diário e histórico de envios. Veja [como funciona](#candidatura-por-email-em-lote) | Nenhuma para simular; API do Gmail para o envio real. As vagas elegíveis vêm do [job-crawler](job-crawler/README.md) |
 | Currículo | Edição estruturada, importação do arquivo exportado pelo LinkedIn e impressão em PDF | Nenhuma; importação de PDF usa Claude |
 | Hoje | Pendências de email, prazos e lembretes de follow-up | Gmail para os recursos de email |
 | Emails | Leitura de um rótulo dedicado e vínculo com candidaturas | Gmail via IMAP |
@@ -44,18 +81,89 @@ assistido para antes do envio. Sugestões de status por IA precisam de confirma�
 | Preenchimento assistido | Preenche campos reconhecidos em um navegador visível, sem enviar | Navegador Chromium |
 | Agente diário | Procura vagas novas todo dia e as deixa na Seleção do agente, sem IA por padrão | Nenhuma por padrão; agendamento no macOS. A análise automática por IA é opcional (`--com-ia`) |
 
-As fontes incluem Gupy, Remotar, Nerdin, GeekHunter, Programathor, Remotive,
-Remote OK, Rebase Jobs, JobRadar, CWI, Tessa Talent, Vibe Coders, Get on Board, o repositório
-velrino/jobs, boards de empresas e a staging do [job-crawler](job-crawler/README.md)
-(coletor opcional na pasta `job-crawler/`, que descobre empresas e monitora
-boards fora dos grandes portais; instalação na sua máquina em
-[job-crawler/docs/INSTALACAO.md](job-crawler/docs/INSTALACAO.md)). Rebase Jobs e JobRadar pedem uma chave
-pessoal; sem ela, a fonte fica desligada. Empresas acompanhadas podem usar
-Gupy, InHire, Greenhouse, Lever, Ashby, Workday ou SmartRecruiters. O LinkedIn entra exclusivamente pelos
-alertas recebidos por email: o app não acessa o site automaticamente. A Catho não é coletada
-diretamente (responde 403 ao coletor). Ela entra pelos canais locais: e-mails
-verificados e um arquivo JSON apontado por `CATHO_JOBS_FILE`; veja
-[docs/fonte-catho.md](docs/fonte-catho.md).
+### Candidatura por email em lote
+
+Algumas vagas pedem o currículo num endereço de email. Para essas:
+
+1. **Prepare**, em *Configurações*, o remetente, a assinatura, o limite diário,
+   os PDFs do currículo e os modelos de mensagem.
+2. **Selecione**, em *Vagas*, uma ou várias com o selo **Aceita candidatura por
+   email**. O filtro **Só as que aceitam email** mostra apenas elas.
+3. **Revise** destinatário, assunto, mensagem e currículo de cada vaga. As que
+   têm variável sem valor ou instrução pendente ficam bloqueadas, com o motivo.
+4. **Confirme**. Cada vaga recebe uma mensagem individual, e o andamento e o
+   histórico ficam na aplicação.
+
+O selo exige uma instrução explícita no anúncio; o app não adivinha endereços.
+Hoje ele é avaliado em duas origens do job-crawler, as comunidades de vagas no
+GitHub e a Sólides, e por isso requer o coletor ativo
+(`DISCOVERY_CRAWLER_ENABLED=true`). Uma busca pode não trazer nenhuma vaga elegível.
+
+#### Modelos dinâmicos e seleção de currículos
+
+- Os modelos podem ser separados por função e idioma (português, inglês ou
+  espanhol), cada um com o PDF correspondente. Salvar o remetente sem ter
+  nenhum cria um modelo padrão.
+- Variáveis como `{job_title}`, `{company}` e `{sender_name}` são trocadas pelos
+  dados de cada vaga e do seu perfil. No corpo e na assinatura também cabem
+  links, como `{linkedin_link}`, `{github_link}` e `{portfolio}`.
+- Modelo e currículo valem para o lote inteiro e podem ser trocados em cada
+  vaga. O assunto exigido no anúncio prevalece sobre o do modelo.
+- A troca de variáveis é feita por código, sem IA.
+
+#### Envio simulado e envio real
+
+| | Simulação (padrão) | Envio real pelo Gmail |
+| --- | --- | --- |
+| Como ativar | Já vem assim | `CANDIDATURA_GMAIL_ENABLED=true`, conta e credenciais OAuth no `.env` do backend |
+| Sai mensagem? | Não | Sim, uma por vaga confirmada |
+| Registra a candidatura como aplicada? | Não | Sim, quando o Gmail aceita a mensagem. Aceite não é garantia de entrega |
+| Gasta o limite diário? | Não | Sim |
+
+O envio real está implementado e coberto por testes com respostas simuladas da
+API, mas ainda não foi homologado com uma conta real. A tela de revisão também
+exibe o aviso "Envio simulado" em texto fixo, mesmo com o Gmail ligado: confira
+`CANDIDATURA_GMAIL_ENABLED` antes de confirmar um lote. Com o envio ligado e a
+configuração incompleta, o app não envia nem cai no simulador.
+
+Esse envio é independente da leitura de emails por IMAP: cada um tem as próprias
+credenciais, e ativar um não ativa o outro. Passo a passo, desativação e
+significado de cada resultado no
+[guia de uso](docs/guia-de-uso.md#envio-pelo-gmail).
+
+### Cobertura de vagas
+
+A descoberta reúne três caminhos:
+
+- **Portais e agregadores**, lidos diretamente: Gupy, Remotar, Nerdin,
+  GeekHunter, Programathor, Remotive, Remote OK, Rebase Jobs, JobRadar, CWI,
+  Tessa Talent, Vibe Coders, Get on Board e o repositório velrino/jobs. Rebase
+  Jobs e JobRadar pedem uma chave pessoal; sem ela, a fonte fica desligada.
+- **Empresas acompanhadas** por você, em boards da Gupy, InHire, Greenhouse,
+  Lever, Ashby, Workday ou SmartRecruiters.
+- **[job-crawler](job-crawler/README.md)**, coletor opcional em Python que
+  descobre empresas e monitora boards fora dos grandes portais. Instalação na
+  sua máquina em [job-crawler/docs/INSTALACAO.md](job-crawler/docs/INSTALACAO.md).
+
+O job-crawler tem foco em empresas brasileiras e cobre:
+
+- plataformas de recrutamento como Sólides, Recruitee, QuickIn, Abler,
+  Factorial, Breezy, Workable, Trampos e Enlizt;
+- fontes centrais como APinfo, GeekHunter, ProgramaThor e comunidades de vagas
+  no GitHub, com [coleta progressiva](job-crawler/docs/coleta-progressiva.md);
+- páginas de vagas em [sites próprios de empresas](job-crawler/docs/sites-proprios-2026-12-17.md).
+
+As empresas em [`companies.yaml`](job-crawler/config/companies.yaml) são o ponto
+de partida da descoberta, não uma lista de fontes ativas: parte delas pode estar
+sem vagas, bloqueada ou já coberta pelo próprio app. `job-crawler status` mostra
+o que está coletando na sua instalação. O coletor respeita `robots.txt` e limite
+de requisições por domínio, e não contorna login nem captcha. A publicação sobre
+a infraestrutura dele está [no LinkedIn](https://lnkd.in/p/e2F7FBsX).
+
+O LinkedIn entra exclusivamente pelos alertas recebidos por email: o app não
+acessa o site automaticamente. A Catho não é coletada diretamente (responde 403
+ao coletor). Ela entra pelos canais locais: e-mails verificados e um arquivo JSON
+apontado por `CATHO_JOBS_FILE`; veja [docs/fonte-catho.md](docs/fonte-catho.md).
 
 A disponibilidade e a quantidade de resultados dependem de cada fonte e dos
 filtros. A ordem de relevância da busca é calculada por código; a análise por
@@ -81,8 +189,9 @@ As telas usam um perfil com dados demonstrativos. Veja [cada tela e seus comando
   Com nvm, execute `nvm use`. O Prisma instalado aceita Node `^20.19`,
   `^22.12` ou `>=24`; Node 20.9 não basta.
 - **Docker com Docker Compose**, para o PostgreSQL.
-- Opcional: Gmail com senha de app, chave da API da Anthropic e navegador
-  Chromium para as integrações correspondentes.
+- Opcional: Gmail com senha de app para a leitura, credenciais OAuth do Google
+  para o envio, chave da API da Anthropic, navegador Chromium e Python 3.11 ou
+  superior para o job-crawler.
 
 ### 1. Instale as dependências
 
@@ -162,7 +271,9 @@ Configure no `.env` do backend e reinicie a API:
 | --- | --- | --- |
 | Claude | `ANTHROPIC_API_KEY` | [Modelos, contexto enviado e custos](docs/guia-de-uso.md#claude-anthropic) |
 | Rebase Jobs | `REBASE_JOBS_TOKEN` | [Busca na Rebase Jobs](docs/guia-de-uso.md#rebase-jobs) |
-| Gmail | `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_MAILBOX` | [Rótulo e senha de app](docs/guia-de-uso.md#email-gmail) |
+| Gmail, leitura (IMAP) | `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_MAILBOX` | [Rótulo e senha de app](docs/guia-de-uso.md#email-gmail) |
+| Gmail, envio de candidaturas (API) | `CANDIDATURA_GMAIL_ENABLED`, `CANDIDATURA_GMAIL_ACCOUNT`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | [Envio pelo Gmail](docs/guia-de-uso.md#envio-pelo-gmail); desligado por padrão |
+| job-crawler | `DISCOVERY_CRAWLER_ENABLED` | [Ligar no job-tracker](job-crawler/docs/INSTALACAO.md#6-ligar-no-job-tracker-opcional) |
 | JobRadar | `JOBRADAR_API_KEY` | Chave pessoal; sem ela a fonte fica desligada |
 | Boards de empresas | `DISCOVERY_GREENHOUSE_BOARDS`, `DISCOVERY_ASHBY_BOARDS`, `DISCOVERY_LEVER_BOARDS`, `DISCOVERY_SMARTRECRUITERS_BOARDS` | [Empresas acompanhadas](docs/guia-de-uso.md#empresas-acompanhadas-na-descoberta) |
 | Navegador | `FORM_FILL_BROWSER_PATH`, se não for detectado | [Preenchimento assistido](docs/guia-de-uso.md#preenchimento-de-formulário) |
@@ -202,6 +313,8 @@ flowchart TD
     S -.-> A
     A --> D[("PostgreSQL local")]
     A --> E["Gmail e portais de vagas"]
+    K["job-crawler (opcional)"] --> D
+    K --> F["Boards e sites de empresas"]
     A --> C["API da Anthropic"]
     A --> P["Navegador assistido"]
 ```
@@ -223,6 +336,13 @@ registrado na candidatura mesmo após editar o currículo base.
 - Não há autenticação nem isolamento entre pessoas. Mantenha o uso local.
 - Credenciais ficam nos `.env`, ignorados pelo Git. A senha de exemplo do banco
   destina-se à configuração local.
+- O envio de candidaturas por email é simulado por padrão. O envio real exige
+  ativação explícita, uma conta igual à do remetente e a sua confirmação do lote.
+  A credencial recomendada usa o escopo `gmail.send`, que só permite enviar.
+- Antes de cada envio, o app reconfere o anúncio, a duplicidade e o limite
+  diário. Um resultado incerto nunca é reenviado automaticamente.
+- Os PDFs de currículo e os modelos ficam no seu banco local. A candidatura por
+  email não usa IA.
 - Os emails são lidos de um rótulo dedicado, em modo somente leitura. O vínculo
   automático e o uso de IA exigem verificação do remetente. O **Resolver por IA**
   também pode enviar emails pendentes verificados para propor vínculos.
@@ -232,7 +352,7 @@ registrado na candidatura mesmo após editar o currículo base.
   de dados pessoais antes da extração por IA, sem garantia de anonimização completa.
 - Conteúdo de vagas e emails é tratado como dado de terceiros. As respostas da IA
   são estruturadas e validadas, mas precisam de revisão humana.
-- Formulários nunca são enviados automaticamente. O contrato declara
+- Formulários de portais nunca são enviados automaticamente. O contrato declara
   `submitted: false`.
 
 Dados do banco, sessões do navegador, logs e exportações pessoais não devem
