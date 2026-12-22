@@ -382,6 +382,11 @@ companies:
   - {name: "GitHub BackendBR", url: "https://github.com/backend-br/vagas"}
   - {name: "GitHub Velrino Jobs", url: "https://github.com/velrino/jobs"}
   - {name: "ProgramaThor", url: "https://programathor.com.br/jobs-city/remoto"}
+  # Canais publicos de vagas no Telegram (22/12/2026): previa publica
+  # t.me/s, sem login; piloto de 18 canais aprovou so estes dois.
+  # Adaptador em adapters_telegram.py, janela de 10 dias por datetime.
+  - {name: "JavaScript Brasil Vagas", url: "https://t.me/s/javascriptbrvagas"}
+  - {name: "PHP Brasil Vagas", url: "https://t.me/s/phpbrasilvagas"}
   # Dextra Digital no Workable (adaptador ja existente, so semente).
   - {name: "Dextra Digital", url: "https://apply.workable.com/dextra"}
   - {name: "Craf Tech", url: "https://jobs.quickin.io/craftech/jobs"}

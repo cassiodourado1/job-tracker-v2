@@ -1,0 +1,301 @@
+"""Fontes Telegram (22/12/2026): canais publicos brasileiros de vagas
+lidos pela previa publica t.me/s/<handle>, sem login e sem conta.
+
+Piloto isolado de 22/12/2026 testou 18 canais; so dois tinham
+densidade real na stack acompanhada e previa legivel sem login:
+javascriptbrvagas e phpbrasilvagas. Grupo sem previa publica fica
+fora: nada de join, conta dedicada ou bypass.
+
+Educado: PoliteClient (UA identificado, robots, delay, para em
+403/429/captcha; 429 reagenda respeitando Retry-After pela politica
+da fonte). Uma requisicao por canal por ciclo de 6h, paginando
+?before=<id> apenas ate cobrir a janela de 10 dias, com teto de
+paginas. Data de publicacao e o datetime da mensagem no HTML da
+previa; sem datetime, published_at fica None (nunca recente, nunca
+inferido de first/last seen).
+
+Canal e fluxo, nao listagem: mensagem sair da janela da previa nao
+prova encerramento, entao a coleta e sempre parcial declarada e o
+fechamento por ausencia fica suspenso para estas fontes.
+
+Filtro grosso pre-staging (o filtro fino/score continua no tracker):
+portugues, stack acompanhada, sem junior/estagio como nivel unico,
+sem ingles avancado/fluente obrigatorio, sem curso/spam, e fora
+presencial/hibrido explicito fora da Bahia. Modalidade nao declarada
+passa: quem decide e o tracker, nao o crawler. Dedupe dentro da
+coleta por id da mensagem e por empresa+titulo normalizado (o mesmo
+anuncio republicado no canal entra uma vez); dedupe contra historico
+e outras fontes e do tracker/staging, como nas demais fontes.
+So contato publico de candidatura que o proprio anuncio publica
+(texto integral vai na descricao); nenhum dado de membro e coletado.
+Nunca auto-aplica: alimenta staging como qualquer fonte.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
+
+from selectolax.lexbor import LexborHTMLParser as HTMLParser
+
+from .http_client import PoliteClient
+from .models import JobRecord, ResultadoColeta
+
+CANAIS_TELEGRAM = ("javascriptbrvagas", "phpbrasilvagas")
+JANELA_DIAS = 10
+MAX_PAGINAS_TELEGRAM = 5   # 5 x ~20 msgs; para antes ao cobrir a janela
+
+_STACK = (
+    "react", "next.js", "nextjs", "vue", "nuxt", "angular",
+    "typescript", "node.js", "nodejs", "node", "php", "drupal",
+    "wordpress", "javascript", "front-end", "frontend", "front end",
+    "full stack", "fullstack", "full-stack",
+)
+_RE_STACK = re.compile(
+    r"(?<![a-z0-9])(" + "|".join(re.escape(t) for t in _STACK) +
+    r")(?![a-z0-9])")
+_RE_JUNIOR = re.compile(
+    r"\b(junior|jr\.?|estagio|estagiario|trainee|aprendiz)\b")
+_RE_PLENO_SENIOR = re.compile(
+    r"\b(pleno|senior|especialista|staff|principal|tech lead)\b")
+_RE_INGLES_AVANCADO = re.compile(
+    r"ingles\s+(avancado|fluente|obrigatorio|imprescindivel)|"
+    r"(fluencia|fluente)\s+em\s+ingles|english\s+(fluent|advanced|required)")
+_RE_INGLES_DIFERENCIAL = re.compile(
+    r"ingles\s+(e\s+)?(diferencial|desejavel|nao\s+mandatorio|"
+    r"nao\s+obrigatorio|intermediario|basico)")
+_RE_CURSO_SPAM = re.compile(
+    r"\b(curso|treinamento|mentoria|workshop|bootcamp|"
+    r"inscreva-se no curso|turma aberta)\b")
+_RE_REMOTO = re.compile(
+    r"\b(remoto|home\s*office|anywhere|trabalho\s+a\s+distancia)\b")
+_RE_PRESENCIAL = re.compile(r"\b(presencial|hibrido)\b")
+_RE_BAHIA = re.compile(
+    r"\b(bahia|salvador|feira de santana|vitoria da conquista|"
+    r"camacari|itabuna|ilheus|juazeiro|barreiras|"
+    r"luis eduardo magalhaes)\b")
+_RE_EMPRESA = re.compile(
+    r"(?:empresa|contratante)\s*[:\-]\s*([^\n|•]{2,60})", re.I)
+_RE_VAGA_TITULO = re.compile(r"^vaga\s*[:\-]\s*", re.I)
+_RE_ESPACOS = re.compile(r"\s+")
+
+
+def _sem_acento(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", texto)
+                   if not unicodedata.combining(c)).lower()
+
+
+def _handle(board_url: str) -> str:
+    """Handle do canal a partir de t.me/s/<handle> ou t.me/<handle>.
+    So os canais aprovados no piloto: outro handle e erro de config,
+    nao fonte nova silenciosa."""
+    partes = [p for p in urlparse(board_url).path.split("/") if p]
+    if partes and partes[0] == "s":
+        partes = partes[1:]
+    host = urlparse(board_url).hostname or ""
+    if host not in ("t.me", "telegram.me") or len(partes) != 1:
+        raise ValueError(f"canal Telegram nao reconhecido: {board_url}")
+    handle = partes[0].lower()
+    if handle not in CANAIS_TELEGRAM:
+        raise ValueError(f"canal Telegram fora do piloto aprovado: {handle}")
+    return handle
+
+
+def _titulo(texto: str) -> str | None:
+    """Primeira linha significativa do anuncio, sem enfeite."""
+    for linha in texto.splitlines():
+        limpa = _RE_ESPACOS.sub(" ", linha).strip(" *#•-–—:🚀🧠👉📍💼")
+        limpa = _RE_VAGA_TITULO.sub("", limpa).strip()
+        if len(limpa) >= 8 and re.search(r"[A-Za-zÀ-ÿ]", limpa):
+            return limpa[:140]
+    return None
+
+
+def _empresa(texto: str, titulo: str, canal: str) -> str:
+    m = _RE_EMPRESA.search(texto)
+    if m:
+        nome = _RE_ESPACOS.sub(" ", m.group(1)).strip(" .-*")
+        if nome:
+            return nome[:80]
+    # "Cargo | Empresa" ou "Cargo - Empresa" na primeira linha.
+    for sep in (" | ", " – ", " — "):
+        if sep in titulo:
+            resto = titulo.rsplit(sep, 1)[1].strip()
+            if 2 <= len(resto) <= 60 and not _RE_STACK.search(
+                    _sem_acento(resto)):
+                return resto
+    return canal
+
+
+def _senioridade(norm: str) -> str | None:
+    if re.search(r"\b(senior|especialista|staff|principal)\b", norm):
+        return "Senior"
+    if "pleno" in norm:
+        return "Pleno"
+    return None
+
+
+def _no_perfil(norm: str) -> bool:
+    """Filtro grosso pre-staging; ver docstring do modulo."""
+    if not _RE_STACK.search(norm):
+        return False
+    if _RE_CURSO_SPAM.search(norm) and "vaga" not in norm:
+        return False
+    if _RE_JUNIOR.search(norm) and not _RE_PLENO_SENIOR.search(norm):
+        return False
+    if _RE_INGLES_AVANCADO.search(norm) and not \
+            _RE_INGLES_DIFERENCIAL.search(norm):
+        return False
+    if _RE_PRESENCIAL.search(norm) and not _RE_REMOTO.search(norm) \
+            and not _RE_BAHIA.search(norm):
+        return False
+    return True
+
+
+def parse_telegram(html: str, handle: str,
+                   canal: str = "Telegram") -> list[JobRecord]:
+    """Mensagens da previa publica -> vagas no perfil, dedupe interno
+    por id e por empresa+titulo normalizado."""
+    arvore = HTMLParser(html)
+    vagas: list[JobRecord] = []
+    ids: set[str] = set()
+    chaves: set[str] = set()
+    for msg in arvore.css("div.tgme_widget_message"):
+        post = msg.attributes.get("data-post") or ""
+        if "/" not in post:
+            continue
+        msg_handle, _, msg_id = post.rpartition("/")
+        if msg_handle.lower() != handle or not msg_id.isdigit():
+            continue
+        if msg_id in ids:
+            continue
+        ids.add(msg_id)
+        corpo = msg.css_first("div.tgme_widget_message_text")
+        if corpo is None:
+            continue
+        # <br> vira quebra de linha antes de extrair o texto.
+        for br in corpo.css("br"):
+            br.replace_with("\n")
+        texto = corpo.text(separator="\n").strip()
+        if not texto:
+            continue
+        norm = _sem_acento(texto)
+        if not _no_perfil(norm):
+            continue
+        titulo = _titulo(texto)
+        if not titulo:
+            continue
+        empresa = _empresa(texto, titulo, canal)
+        chave = f"{_sem_acento(empresa)}|{_sem_acento(titulo)}"
+        if chave in chaves:
+            continue
+        chaves.add(chave)
+        publicada = None
+        tempo = msg.css_first("a.tgme_widget_message_date time")
+        if tempo is not None:
+            bruto = tempo.attributes.get("datetime") or ""
+            try:
+                publicada = datetime.fromisoformat(
+                    bruto.replace("Z", "+00:00"))
+                if publicada.tzinfo is None:
+                    publicada = publicada.replace(tzinfo=timezone.utc)
+            except ValueError:
+                publicada = None
+        remoto = bool(_RE_REMOTO.search(norm))
+        vagas.append(JobRecord(
+            source="crawler:telegram",
+            company=empresa,
+            title=titulo,
+            url=f"https://t.me/{handle}/{msg_id}",
+            external_id=f"{handle}:{msg_id}",
+            description=texto,
+            location=("Bahia" if _RE_BAHIA.search(norm)
+                      else "Remoto" if remoto else None),
+            work_model="remoto" if remoto else None,
+            contract_type=("PJ" if re.search(r"\bpj\b", norm)
+                           else "CLT" if re.search(r"\bclt\b", norm)
+                           else None),
+            seniority=_senioridade(norm),
+            published_at=publicada,
+        ))
+    return vagas
+
+
+def _ids_e_datas(html: str, handle: str) -> list[tuple[int, datetime | None]]:
+    """(id, datetime) de todas as mensagens da pagina, mesmo as fora
+    do perfil: e o que decide paginacao e janela, nao o filtro."""
+    arvore = HTMLParser(html)
+    saida = []
+    for msg in arvore.css("div.tgme_widget_message"):
+        post = msg.attributes.get("data-post") or ""
+        msg_handle, _, msg_id = post.rpartition("/")
+        if msg_handle.lower() != handle or not msg_id.isdigit():
+            continue
+        data = None
+        tempo = msg.css_first("a.tgme_widget_message_date time")
+        if tempo is not None:
+            bruto = tempo.attributes.get("datetime") or ""
+            try:
+                data = datetime.fromisoformat(bruto.replace("Z", "+00:00"))
+                if data.tzinfo is None:
+                    data = data.replace(tzinfo=timezone.utc)
+            except ValueError:
+                data = None
+        saida.append((int(msg_id), data))
+    return saida
+
+
+def coletar_telegram(client: PoliteClient, board_url: str,
+                     empresa: str = "Telegram",
+                     agora: datetime | None = None) -> ResultadoColeta:
+    """Previa publica do canal, paginando ?before=<id> so ate cobrir
+    JANELA_DIAS. Sempre parcial: fluxo nao prova encerramento."""
+    handle = _handle(board_url)
+    agora = agora or datetime.now(timezone.utc)
+    limite = agora - timedelta(days=JANELA_DIAS)
+    vagas: list[JobRecord] = []
+    vistos: set[str] = set()
+    chaves: set[str] = set()
+    url = f"https://t.me/s/{handle}"
+    paginas = 0
+    while paginas < MAX_PAGINAS_TELEGRAM:
+        status, _final, texto = client.get(url)
+        if status == 404:
+            return ResultadoColeta(
+                vagas, completa=False,
+                motivo=f"coleta parcial Telegram @{handle}: 404 "
+                       "inesperado; nada fecha")
+        if status != 200:
+            raise RuntimeError(f"HTTP {status} em {url}")
+        paginas += 1
+        mensagens = _ids_e_datas(texto, handle)
+        if not mensagens:
+            break
+        for vaga in parse_telegram(texto, handle, empresa):
+            chave = (f"{_sem_acento(vaga.company)}|"
+                     f"{_sem_acento(vaga.title)}")
+            if vaga.identity_key in vistos or chave in chaves:
+                continue
+            vistos.add(vaga.identity_key)
+            chaves.add(chave)
+            vagas.append(vaga)
+        menor_id = min(i for i, _ in mensagens)
+        datas = [d for _, d in mensagens if d is not None]
+        # Janela coberta quando a mensagem mais antiga datada da
+        # pagina ja passou do limite; sem data nenhuma, nao pagina
+        # no escuro (data desconhecida nao vira janela).
+        if not datas or min(datas) <= limite:
+            break
+        url = f"https://t.me/s/{handle}?before={menor_id}"
+    return ResultadoColeta(
+        vagas, completa=False,
+        motivo=f"coleta parcial Telegram @{handle}: janela de "
+               f"{JANELA_DIAS} dias em {paginas} pagina(s) da previa "
+               f"publica ({len(vagas)} vagas); fechamento por "
+               "ausencia suspenso")
+
+
+ADAPTADORES_TELEGRAM = {
+    "telegram": coletar_telegram,
+}

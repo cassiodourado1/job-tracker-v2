@@ -55,6 +55,11 @@ PLATAFORMAS: dict[str, tuple[list[str], bool]] = {
     "github-vagas": (["github.com/frontendbr/vagas",
                       "github.com/backend-br/vagas",
                       "github.com/velrino/jobs"], False),
+    # Canais publicos de vagas no Telegram (22/12/2026, piloto com
+    # 18 canais): so os dois aprovados, nunca t.me generico, para
+    # link de Telegram em pagina de empresa nao virar fonte.
+    "telegram": (["t.me/javascriptbrvagas", "t.me/s/javascriptbrvagas",
+                  "t.me/phpbrasilvagas", "t.me/s/phpbrasilvagas"], False),
     # ATS externos sem adaptador no crawler: registrar como covered
     # para nao contar a landing da empresa como site proprio nem
     # coletar duplicado (evidencia 17/12/2026: Bluesoft/RHGestor,
