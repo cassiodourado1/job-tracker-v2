@@ -19,6 +19,7 @@ import {
   progressText,
   stateText,
   templateSummary,
+  transportModeText,
 } from "@/features/email-application/labels";
 import type { SelectedAd } from "@/features/email-application/selection";
 
@@ -39,8 +40,8 @@ interface BatchReviewProps {
 /**
  * Revisão e envio de um lote de candidaturas por email.
  *
- * Nada aqui envia sem o clique em "Enviar". O envio é SIMULADO: as mensagens
- * não saem deste computador, e a tela diz isso em todas as fases.
+ * Nada aqui envia sem o clique em "Enviar". O modo (simulado, Gmail real ou
+ * Gmail incompleto) vem do backend na configuração e a tela diz qual é.
  */
 export function BatchReview({
   profileId,
@@ -260,9 +261,8 @@ export function BatchReview({
               Candidatura por email
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Envio simulado: nenhuma mensagem sai deste computador. Nada é
-              enviado antes do botão de envio, e o simulado não gasta o limite
-              do dia.
+              {transportModeText(setup?.transportMode)} Nada é enviado antes
+              do botão de envio.
             </p>
           </div>
           <button

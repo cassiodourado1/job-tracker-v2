@@ -46,6 +46,7 @@ export function EmailSetupPanel({
         profileName={profileName}
         settings={setup.settings}
         balance={setup.balance}
+        transportMode={setup.transportMode}
       />
       <ResumeFiles profileId={profileId} files={setup.resumeFiles} />
       <TemplateList

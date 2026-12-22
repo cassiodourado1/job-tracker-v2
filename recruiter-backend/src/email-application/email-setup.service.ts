@@ -9,6 +9,7 @@ import type {
   EmailSettings,
   EmailSetup,
   EmailTemplate,
+  EmailTransportMode,
   ResumeFile,
   SaveEmailSettingsInput,
   SaveEmailTemplateInput,
@@ -18,6 +19,8 @@ import type {
   EmailTemplateModel,
   ResumeFileModel,
 } from '../generated/prisma/models';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 import { dailyBalance, lockProfile } from './email-batch.service';
 import { sha256 } from './outgoing';
@@ -40,7 +43,29 @@ const fileSelect = {
  */
 @Injectable()
 export class EmailSetupService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Opcional para os specs que montam o serviço à mão; o Nest injeta.
+    private readonly config?: ConfigService<Env, true>,
+  ) {}
+
+  /**
+   * O modo que a fábrica de transporte vai usar, para a tela dizer a verdade
+   * antes da confirmação. Espelha `transport/transport-factory.ts`: flag
+   * desligada é simulador; flag ligada sem qualquer credencial falha fechada.
+   */
+  private transportMode(): EmailTransportMode {
+    if (!this.config?.get('CANDIDATURA_GMAIL_ENABLED', { infer: true })) {
+      return 'simulado';
+    }
+    const complete = [
+      this.config.get('CANDIDATURA_GMAIL_ACCOUNT', { infer: true }),
+      this.config.get('GMAIL_CLIENT_ID', { infer: true }),
+      this.config.get('GMAIL_CLIENT_SECRET', { infer: true }),
+      this.config.get('GMAIL_REFRESH_TOKEN', { infer: true }),
+    ].every((value) => typeof value === 'string' && value.length > 0);
+    return complete ? 'gmail' : 'gmail_incompleto';
+  }
 
   async setup(profileId: string): Promise<EmailSetup> {
     const [settings, balance, templates, files] = await Promise.all([
@@ -62,6 +87,7 @@ export class EmailSetupService {
       balance,
       templates: templates.map(toTemplateDto),
       resumeFiles: files.map(toFileDto),
+      transportMode: this.transportMode(),
     };
   }
 

@@ -286,12 +286,29 @@ export const templatePreviewSchema = z.object({
 
 export type TemplatePreview = z.infer<typeof templatePreviewSchema>;
 
+/**
+ * Como o lote sai DESTE backend. A tela tem de dizer a verdade: com o Gmail
+ * ligado, "envio simulado" fixo faria a pessoa confirmar achando que nada sai.
+ * `gmail_incompleto` é a flag ligada sem todas as credenciais: o envio falha
+ * fechado e a vaga fica na fila, nunca cai no simulador.
+ */
+export const emailTransportModeSchema = z.enum([
+  'simulado',
+  'gmail',
+  'gmail_incompleto',
+]);
+
+export type EmailTransportMode = z.infer<typeof emailTransportModeSchema>;
+
 /** Tudo que a tela de configuração mostra. */
 export const emailSetupSchema = z.object({
   settings: emailSettingsSchema.nullable(),
   balance: dailyBalanceSchema,
   templates: z.array(emailTemplateSchema),
   resumeFiles: z.array(resumeFileSchema),
+  // Opcional só para não quebrar um backend antigo na mesma máquina; o
+  // backend atual sempre manda. Ausente, a tela trata como simulado.
+  transportMode: emailTransportModeSchema.optional(),
 });
 
 export type EmailSetup = z.infer<typeof emailSetupSchema>;
