@@ -386,7 +386,8 @@ companies:
   # t.me/s, sem login; piloto de 18 canais + expansao aprovada no mesmo
   # dia. Adaptador em adapters_telegram.py, janela de 10 dias por
   # datetime, filtro forte pre-staging. Fora: wpbrasil (noticia/evento),
-  # grupoclubedevagas (spam). Meta 350 fontes: 327 + 23 Telegram.
+  # grupoclubedevagas (spam). Meta 352 fontes: 327 + 25 Telegram
+  # (vagas_php e vagastirn aprovados na pesquisa extra do mesmo dia).
   - {name: "JavaScript Brasil Vagas", url: "https://t.me/s/javascriptbrvagas"}
   - {name: "PHP Brasil Vagas", url: "https://t.me/s/phpbrasilvagas"}
   - {name: "MeuHome Vagas", url: "https://t.me/s/meuhomevagas"}
@@ -410,6 +411,8 @@ companies:
   - {name: "Mais Vagas ES", url: "https://t.me/s/maisvagases"}
   - {name: "Vagas de Empregos SP", url: "https://t.me/s/vagassp1"}
   - {name: "Empregos em Brasilia", url: "https://t.me/s/empregosbrasiliadf"}
+  - {name: "Vagas PHP Laravel Symfony WordPress", url: "https://t.me/s/vagas_php"}
+  - {name: "Vagas TI RN", url: "https://t.me/s/vagastirn"}
   # Dextra Digital no Workable (adaptador ja existente, so semente).
   - {name: "Dextra Digital", url: "https://apply.workable.com/dextra"}
   - {name: "Craf Tech", url: "https://jobs.quickin.io/craftech/jobs"}

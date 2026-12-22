@@ -130,7 +130,7 @@ def test_coletar_telegram_canal_fora_do_piloto_recusado():
 
 
 def test_discovery_detecta_canais_telegram():
-    assert len(CANAIS_TELEGRAM) == 23
+    assert len(CANAIS_TELEGRAM) == 25
     for handle in CANAIS_TELEGRAM:
         plataforma, suportada = detectar_plataforma(
             f"https://t.me/s/{handle}")
@@ -179,12 +179,58 @@ def test_noticia_e_curso_com_vaga_fora():
     assert parse_telegram(html, "javascriptbrvagas") == []
 
 
-def test_meta_350_fontes_23_canais_telegram():
-    # Meta do Cassio (22/12/2026): 327 fontes + 23 Telegram = 350.
+def test_meta_352_fontes_25_canais_telegram():
+    # Meta do Cassio (22/12/2026): 327 fontes + 25 Telegram = 352.
     from job_crawler.adapters_telegram import CANAIS_TELEGRAM
     from job_crawler.discovery import detectar_plataforma
-    assert len(CANAIS_TELEGRAM) == 23
-    assert len(set(CANAIS_TELEGRAM)) == 23
+    assert len(CANAIS_TELEGRAM) == 25
+    assert len(set(CANAIS_TELEGRAM)) == 25
     for handle in CANAIS_TELEGRAM:
         assert detectar_plataforma(
             f"https://t.me/s/{handle}") == ("telegram", False)
+
+
+def test_digest_varias_vagas_por_mensagem_sem_duplicar():
+    # Digest sintetico no formato do canal-digest: cabecalho, uma
+    # entrada por vaga com link proprio, repeticao exata dentro do
+    # digest, junior e hibrido fora de BA/SC fora por entrada.
+    def entrada(titulo, meta, link):
+        return (f"<b>{titulo}</b><br>{meta}<br>"
+                f'🔗 <a href="{link}">exemplo.invalid/vaga</a><br><br>')
+    corpo = (
+        "<b>Novas vagas</b> · 22/12<br><br>"
+        + entrada("Desenvolvedor PHP Senior",
+                  "Empresa Exemplo · Brasil · Remoto · Senior · Laravel",
+                  "https://exemplo.invalid/vaga/1")
+        + entrada("Desenvolvedor PHP Senior",
+                  "Empresa Exemplo · Brasil · Remoto · Senior · Laravel",
+                  "https://exemplo.invalid/vaga/1")
+        + entrada("Desenvolvedor WordPress Junior",
+                  "Remoto · Junior · WordPress",
+                  "https://exemplo.invalid/vaga/2")
+        + entrada("Desenvolvedor Full Stack Pleno",
+                  "Outra Exemplo · Sao Paulo, SP · Hibrido · Pleno · PHP",
+                  "https://exemplo.invalid/vaga/3")
+        + entrada("PHP Pleno",
+                  "Terceira Exemplo · Remoto · Pleno · Symfony",
+                  "https://exemplo.invalid/vaga/4")
+        + "<i>Rodape do digest.</i>")
+    html = (
+        '<div class="tgme_widget_message" data-post="vagas_php/900">'
+        f'<div class="tgme_widget_message_text">{corpo}</div>'
+        '<a class="tgme_widget_message_date" '
+        'href="https://t.me/vagas_php/900">'
+        '<time datetime="2026-12-22T10:00:00+00:00">10:00</time></a>'
+        "</div>")
+    vagas = parse_telegram(html, "vagas_php", "Vagas PHP")
+    assert [(v.title, v.company, v.url) for v in vagas] == [
+        ("Desenvolvedor PHP Senior", "Empresa Exemplo",
+         "https://exemplo.invalid/vaga/1"),
+        ("PHP Pleno", "Terceira Exemplo",
+         "https://exemplo.invalid/vaga/4")]
+    assert vagas[0].external_id == "vagas_php:900:0"
+    assert vagas[0].work_model == "remoto"
+    assert vagas[0].seniority == "Senior"
+    assert vagas[1].seniority == "Pleno"
+    assert vagas[0].published_at == datetime(2026, 12, 22, 10,
+                                              tzinfo=timezone.utc)

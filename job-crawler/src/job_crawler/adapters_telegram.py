@@ -33,9 +33,14 @@ Brasil passa, sem limitar a Bahia; presencial explicito so Bahia;
 hibrido explicito so Bahia ou polo tech de Santa Catarina.
 Modalidade nao declarada passa: quem decide e o tracker, nao o
 crawler. E esse filtro que protege dos canais gerais. Dedupe dentro da
-coleta por id da mensagem e por empresa+titulo normalizado (o mesmo
-anuncio republicado no canal entra uma vez); dedupe contra historico
-e outras fontes e do tracker/staging, como nas demais fontes.
+coleta por id da mensagem e por empresa+titulo+link normalizado (o
+mesmo anuncio republicado no canal entra uma vez); dedupe contra
+historico e outras fontes e do tracker/staging, como nas demais
+fontes. Canal-digest (@vagas_php, aprovado 22/12/2026 junto com
+@vagastirn, fechando 327 + 25 = 352 fontes): mensagem com varias
+vagas e link por vaga e dividida em uma vaga por entrada, cada uma
+filtrada e deduplicada por empresa+titulo+link, para a mesma vaga
+repetida dentro do digest ou em digest seguinte entrar uma vez so.
 So contato publico de candidatura que o proprio anuncio publica
 (texto integral vai na descricao); nenhum dado de membro e coletado.
 Nunca auto-aplica: alimenta staging como qualquer fonte.
@@ -50,7 +55,7 @@ from urllib.parse import urlparse
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from .http_client import PoliteClient
-from .models import JobRecord, ResultadoColeta
+from .models import JobRecord, ResultadoColeta, normalize_url
 
 CANAIS_TELEGRAM = (
     "javascriptbrvagas", "phpbrasilvagas", "meuhomevagas",
@@ -63,6 +68,8 @@ CANAIS_TELEGRAM = (
     "bneempregos", "riovagasrj", "horadoempregodf",
     "empregos_pernambuco", "maisvagases", "vagassp1",
     "empregosbrasiliadf",
+    # Pesquisa extra aprovada 22/12/2026: 327 + 25 = 352 fontes.
+    "vagas_php", "vagastirn",
 )
 JANELA_DIAS = 10
 MAX_PAGINAS_TELEGRAM = 5   # 5 x ~20 msgs; para antes ao cobrir a janela
@@ -70,7 +77,7 @@ MAX_PAGINAS_TELEGRAM = 5   # 5 x ~20 msgs; para antes ao cobrir a janela
 _STACK = (
     "react", "next.js", "nextjs", "vue", "nuxt", "angular",
     "typescript", "node.js", "nodejs", "node", "php", "drupal",
-    "wordpress", "javascript", "front-end", "frontend", "front end",
+    "wordpress", "laravel", "symfony", "javascript", "front-end", "frontend", "front end",
     "full stack", "fullstack", "full-stack",
 )
 _RE_STACK = re.compile(
@@ -87,7 +94,7 @@ _RE_INGLES_DIFERENCIAL = re.compile(
     r"ingles\s+(e\s+)?(diferencial|desejavel|nao\s+mandatorio|"
     r"nao\s+obrigatorio|intermediario|basico)")
 _RE_CURSO_SPAM = re.compile(
-    r"\b(curso|treinamento|mentoria|workshop|bootcamp|"
+    r"\b(curso|treinamento|mentoria|workshop|bootcamp|coletor de vagas|resumo semanal|"
     r"inscreva-se|turma aberta|wordcamp|evento|webinar|live)\b")
 _RE_SINAL_VAGA = re.compile(
     r"\b(vaga|vagas|contratando|contrata-se|oportunidade|"
@@ -109,6 +116,9 @@ _RE_EMPRESA = re.compile(
     r"(?:empresa|contratante)\s*[:\-]\s*([^\n|•]{2,60})", re.I)
 _RE_VAGA_TITULO = re.compile(r"^vaga\s*[:\-]\s*", re.I)
 _RE_ESPACOS = re.compile(r"\s+")
+_RE_LINK_ENTRADA = re.compile(r"🔗\s*(https?://[^\s]+)")
+_RE_CABECALHO_DIGEST = re.compile(r"^novas vagas\b", re.I)
+_RE_PREFIXO_EMPRESA = re.compile(r"^(.{2,60}?)\s*·\s*\d+\s+vagas?\b", re.I)
 
 
 def _sem_acento(texto: str) -> str:
@@ -137,6 +147,12 @@ def _titulo(texto: str) -> str | None:
     for linha in texto.splitlines():
         limpa = _RE_ESPACOS.sub(" ", linha).strip(" *#•-–—:🚀🧠👉📍💼")
         limpa = _RE_VAGA_TITULO.sub("", limpa).strip()
+        # Cabecalho do digest e prefixo "Empresa · N vagas" nao sao
+        # titulo da vaga.
+        if _RE_CABECALHO_DIGEST.match(_sem_acento(limpa)):
+            continue
+        if _RE_PREFIXO_EMPRESA.match(limpa):
+            continue
         if len(limpa) >= 8 and re.search(r"[A-Za-zÀ-ÿ]", limpa):
             return limpa[:140]
     return None
@@ -148,6 +164,27 @@ def _empresa(texto: str, titulo: str, canal: str) -> str:
         nome = _RE_ESPACOS.sub(" ", m.group(1)).strip(" .-*")
         if nome:
             return nome[:80]
+    # Digest: prefixo "Empresa · N vagas" ou meta
+    # "Empresa · Local · Remoto · Senior · Stack".
+    for linha in texto.splitlines():
+        m = _RE_PREFIXO_EMPRESA.match(linha.strip())
+        if m:
+            return _RE_ESPACOS.sub(" ", m.group(1)).strip(" .-*")[:80]
+    for linha in texto.splitlines()[1:]:
+        if " · " in linha:
+            primeira = linha.split(" · ", 1)[0].strip(" .-*")
+            norm = _sem_acento(primeira)
+            if (2 <= len(primeira) <= 60
+                    and not _RE_REMOTO.search(norm)
+                    and not _RE_PRESENCIAL.search(norm)
+                    and not _RE_HIBRIDO.search(norm)
+                    and not _RE_STACK.search(norm)
+                    and not re.search(r"[,\-]\s*[A-Z]{2}$", primeira)
+                    and not _RE_PLENO_SENIOR.search(norm)
+                    and "rails" not in norm and ")" not in primeira
+                    and norm not in ("brasil", "remoto")):
+                return primeira[:80]
+            break
     # "Cargo | Empresa" ou "Cargo - Empresa" na primeira linha.
     for sep in (" | ", " – ", " — "):
         if sep in titulo:
@@ -166,11 +203,13 @@ def _senioridade(norm: str) -> str | None:
     return None
 
 
-def _no_perfil(norm: str) -> bool:
-    """Filtro grosso pre-staging; ver docstring do modulo."""
+def _no_perfil(norm: str, digest: bool = False) -> bool:
+    """Filtro grosso pre-staging; ver docstring do modulo. Em
+    entrada de digest o sinal de vaga vem do proprio digest
+    (titulo curto tipo "PHP Senior" nao traz a palavra vaga)."""
     if not _RE_STACK.search(norm):
         return False
-    if not _RE_SINAL_VAGA.search(norm):
+    if not digest and not _RE_SINAL_VAGA.search(norm):
         return False
     if _RE_CURSO_SPAM.search(norm):
         return False
@@ -192,10 +231,62 @@ def _no_perfil(norm: str) -> bool:
     return True
 
 
+def _texto_com_links(corpo) -> str:
+    """Texto da mensagem preservando o href do link de cada vaga:
+    ancora precedida de 🔗 vira linha "🔗 <href>"; ancora comum
+    (empresa, hashtag) vira so o texto dela."""
+    partes: list[str] = []
+
+    def andar(no) -> None:
+        if no.tag == "br":
+            partes.append("\n")
+            return
+        if no.tag == "-text":
+            partes.append(no.text(deep=False) or "")
+            return
+        if no.tag == "a":
+            href = (no.attributes.get("href") or "").strip()
+            antes = "".join(partes).rstrip()
+            if href.startswith(("http://", "https://")) \
+                    and antes.endswith("🔗"):
+                partes.append(f" {href}\n")
+            else:
+                partes.append(no.text(separator=" ") or "")
+            return
+        filho = no.child
+        while filho is not None:
+            andar(filho)
+            filho = filho.next
+
+    andar(corpo)
+    return "".join(partes).strip()
+
+
+def _entradas(texto: str) -> list[tuple[str, str | None]]:
+    """Mensagem comum -> [(texto, None)]. Digest (cabecalho
+    "Novas vagas" ou 2+ links de vaga) -> uma entrada por vaga,
+    (texto da entrada, link externo dela). O resto depois do
+    ultimo link (rodape do digest) e descartado."""
+    links = list(_RE_LINK_ENTRADA.finditer(texto))
+    cabecalho = bool(_RE_CABECALHO_DIGEST.search(
+        _sem_acento(texto[:80])))
+    if not links or (len(links) < 2 and not cabecalho):
+        return [(texto, None)]
+    entradas: list[tuple[str, str | None]] = []
+    inicio = 0
+    for m in links:
+        entrada = texto[inicio:m.start()].strip(" \n,;")
+        if entrada:
+            entradas.append((entrada, m.group(1).rstrip(").,;")))
+        inicio = m.end()
+    return entradas or [(texto, None)]
+
+
 def parse_telegram(html: str, handle: str,
                    canal: str = "Telegram") -> list[JobRecord]:
     """Mensagens da previa publica -> vagas no perfil, dedupe interno
-    por id e por empresa+titulo normalizado."""
+    por id e por empresa+titulo+link normalizado. Digest vira uma
+    vaga por entrada."""
     arvore = HTMLParser(html)
     vagas: list[JobRecord] = []
     ids: set[str] = set()
@@ -213,23 +304,9 @@ def parse_telegram(html: str, handle: str,
         corpo = msg.css_first("div.tgme_widget_message_text")
         if corpo is None:
             continue
-        # <br> vira quebra de linha antes de extrair o texto.
-        for br in corpo.css("br"):
-            br.replace_with("\n")
-        texto = corpo.text(separator="\n").strip()
+        texto = _texto_com_links(corpo)
         if not texto:
             continue
-        norm = _sem_acento(texto)
-        if not _no_perfil(norm):
-            continue
-        titulo = _titulo(texto)
-        if not titulo:
-            continue
-        empresa = _empresa(texto, titulo, canal)
-        chave = f"{_sem_acento(empresa)}|{_sem_acento(titulo)}"
-        if chave in chaves:
-            continue
-        chaves.add(chave)
         publicada = None
         tempo = msg.css_first("a.tgme_widget_message_date time")
         if tempo is not None:
@@ -241,23 +318,41 @@ def parse_telegram(html: str, handle: str,
                     publicada = publicada.replace(tzinfo=timezone.utc)
             except ValueError:
                 publicada = None
-        remoto = bool(_RE_REMOTO.search(norm))
-        vagas.append(JobRecord(
-            source="crawler:telegram",
-            company=empresa,
-            title=titulo,
-            url=f"https://t.me/{handle}/{msg_id}",
-            external_id=f"{handle}:{msg_id}",
-            description=texto,
-            location=("Bahia" if _RE_BAHIA.search(norm)
-                      else "Remoto" if remoto else None),
-            work_model="remoto" if remoto else None,
-            contract_type=("PJ" if re.search(r"\bpj\b", norm)
-                           else "CLT" if re.search(r"\bclt\b", norm)
-                           else None),
-            seniority=_senioridade(norm),
-            published_at=publicada,
-        ))
+        entradas = _entradas(texto)
+        digest = len(entradas) > 1 or entradas[0][1] is not None
+        for indice, (entrada, link) in enumerate(entradas):
+            norm = _sem_acento(entrada)
+            if not _no_perfil(norm, digest=digest):
+                continue
+            titulo = _titulo(entrada)
+            if not titulo:
+                continue
+            empresa = _empresa(entrada, titulo, canal)
+            # Dedupe empresa+titulo+link: a mesma vaga repetida
+            # dentro do digest ou em digest seguinte entra uma vez.
+            chave = (f"{_sem_acento(empresa)}|{_sem_acento(titulo)}|"
+                     f"{normalize_url(link) if link else ''}")
+            if chave in chaves:
+                continue
+            chaves.add(chave)
+            remoto = bool(_RE_REMOTO.search(norm))
+            vagas.append(JobRecord(
+                source="crawler:telegram",
+                company=empresa,
+                title=titulo,
+                url=link or f"https://t.me/{handle}/{msg_id}",
+                external_id=(f"{handle}:{msg_id}:{indice}"
+                             if digest else f"{handle}:{msg_id}"),
+                description=entrada,
+                location=("Bahia" if _RE_BAHIA.search(norm)
+                          else "Remoto" if remoto else None),
+                work_model="remoto" if remoto else None,
+                contract_type=("PJ" if re.search(r"\bpj\b", norm)
+                               else "CLT" if re.search(r"\bclt\b", norm)
+                               else None),
+                seniority=_senioridade(norm),
+                published_at=publicada,
+            ))
     return vagas
 
 
@@ -313,7 +408,8 @@ def coletar_telegram(client: PoliteClient, board_url: str,
             break
         for vaga in parse_telegram(texto, handle, empresa):
             chave = (f"{_sem_acento(vaga.company)}|"
-                     f"{_sem_acento(vaga.title)}")
+                     f"{_sem_acento(vaga.title)}|"
+                     f"{normalize_url(vaga.url)}")
             if vaga.identity_key in vistos or chave in chaves:
                 continue
             vistos.add(vaga.identity_key)
