@@ -1,10 +1,16 @@
 """Fontes Telegram (22/12/2026): canais publicos brasileiros de vagas
 lidos pela previa publica t.me/s/<handle>, sem login e sem conta.
 
-Piloto isolado de 22/12/2026 testou 18 canais; so dois tinham
-densidade real na stack acompanhada e previa legivel sem login:
-javascriptbrvagas e phpbrasilvagas. Grupo sem previa publica fica
-fora: nada de join, conta dedicada ou bypass.
+Piloto isolado de 22/12/2026 testou 18 canais com previa legivel
+sem login. A primeira versao levava so os dois de maior densidade
+(javascriptbrvagas, phpbrasilvagas); por decisao do Cassio no mesmo
+dia, a fonte soma todos os canais publicos brasileiros de vagas com
+previa legivel que o filtro forte segura: meuhomevagas, empregostec,
+vagasbrti, vagaumdev, valoreivagas, cafeinavagas e empregobahia.
+Fora, documentado: wpbrasil (noticia/evento WordPress, falso positivo
+"vagas para o WordCamp"), canalbrasilcode (curso/conteudo) e
+grupoclubedevagas (spam adulto ativo em 22/12/2026); grupo sem previa
+publica fica fora: nada de join, conta dedicada ou bypass.
 
 Educado: PoliteClient (UA identificado, robots, delay, para em
 403/429/captcha; 429 reagenda respeitando Retry-After pela politica
@@ -19,10 +25,14 @@ prova encerramento, entao a coleta e sempre parcial declarada e o
 fechamento por ausencia fica suspenso para estas fontes.
 
 Filtro grosso pre-staging (o filtro fino/score continua no tracker):
-portugues, stack acompanhada, sem junior/estagio como nivel unico,
-sem ingles avancado/fluente obrigatorio, sem curso/spam, e fora
-presencial/hibrido explicito fora da Bahia. Modalidade nao declarada
-passa: quem decide e o tracker, nao o crawler. Dedupe dentro da
+portugues, stack acompanhada, sinal de vaga (cargo/contratacao, nao
+noticia nem conteudo), sem junior/estagio como nivel unico, sem
+ingles avancado/fluente obrigatorio, sem curso/spam. Modalidade
+(regra do Cassio, 22/12/2026): vaga remota de qualquer lugar do
+Brasil passa, sem limitar a Bahia; presencial explicito so Bahia;
+hibrido explicito so Bahia ou polo tech de Santa Catarina.
+Modalidade nao declarada passa: quem decide e o tracker, nao o
+crawler. E esse filtro que protege dos canais gerais. Dedupe dentro da
 coleta por id da mensagem e por empresa+titulo normalizado (o mesmo
 anuncio republicado no canal entra uma vez); dedupe contra historico
 e outras fontes e do tracker/staging, como nas demais fontes.
@@ -42,7 +52,11 @@ from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from .http_client import PoliteClient
 from .models import JobRecord, ResultadoColeta
 
-CANAIS_TELEGRAM = ("javascriptbrvagas", "phpbrasilvagas")
+CANAIS_TELEGRAM = (
+    "javascriptbrvagas", "phpbrasilvagas", "meuhomevagas",
+    "empregostec", "vagasbrti", "vagaumdev", "valoreivagas",
+    "cafeinavagas", "empregobahia",
+)
 JANELA_DIAS = 10
 MAX_PAGINAS_TELEGRAM = 5   # 5 x ~20 msgs; para antes ao cobrir a janela
 
@@ -67,10 +81,19 @@ _RE_INGLES_DIFERENCIAL = re.compile(
     r"nao\s+obrigatorio|intermediario|basico)")
 _RE_CURSO_SPAM = re.compile(
     r"\b(curso|treinamento|mentoria|workshop|bootcamp|"
-    r"inscreva-se no curso|turma aberta)\b")
+    r"inscreva-se|turma aberta|wordcamp|evento|webinar|live)\b")
+_RE_SINAL_VAGA = re.compile(
+    r"\b(vaga|vagas|contratando|contrata-se|oportunidade|"
+    r"desenvolvedor|desenvolvedora|developer|programador|"
+    r"programadora|pessoa desenvolvedora|analista de sistemas|"
+    r"engenheiro de software|software engineer)\b")
 _RE_REMOTO = re.compile(
     r"\b(remoto|home\s*office|anywhere|trabalho\s+a\s+distancia)\b")
-_RE_PRESENCIAL = re.compile(r"\b(presencial|hibrido)\b")
+_RE_PRESENCIAL = re.compile(r"\bpresencial\b")
+_RE_HIBRIDO = re.compile(r"\bhibrido\b")
+_RE_SC = re.compile(
+    r"\b(florianopolis|joinville|blumenau|sao jose|itajai|"
+    r"jaragua do sul|chapeco|santa catarina)\b")
 _RE_BAHIA = re.compile(
     r"\b(bahia|salvador|feira de santana|vitoria da conquista|"
     r"camacari|itabuna|ilheus|juazeiro|barreiras|"
@@ -88,7 +111,7 @@ def _sem_acento(texto: str) -> str:
 
 def _handle(board_url: str) -> str:
     """Handle do canal a partir de t.me/s/<handle> ou t.me/<handle>.
-    So os canais aprovados no piloto: outro handle e erro de config,
+    So os canais aprovados: outro handle e erro de config,
     nao fonte nova silenciosa."""
     partes = [p for p in urlparse(board_url).path.split("/") if p]
     if partes and partes[0] == "s":
@@ -98,7 +121,7 @@ def _handle(board_url: str) -> str:
         raise ValueError(f"canal Telegram nao reconhecido: {board_url}")
     handle = partes[0].lower()
     if handle not in CANAIS_TELEGRAM:
-        raise ValueError(f"canal Telegram fora do piloto aprovado: {handle}")
+        raise ValueError(f"canal Telegram fora da lista aprovada: {handle}")
     return handle
 
 
@@ -140,15 +163,24 @@ def _no_perfil(norm: str) -> bool:
     """Filtro grosso pre-staging; ver docstring do modulo."""
     if not _RE_STACK.search(norm):
         return False
-    if _RE_CURSO_SPAM.search(norm) and "vaga" not in norm:
+    if not _RE_SINAL_VAGA.search(norm):
+        return False
+    if _RE_CURSO_SPAM.search(norm):
         return False
     if _RE_JUNIOR.search(norm) and not _RE_PLENO_SENIOR.search(norm):
         return False
     if _RE_INGLES_AVANCADO.search(norm) and not \
             _RE_INGLES_DIFERENCIAL.search(norm):
         return False
+    # Remoto de qualquer lugar do Brasil passa (sem limitar a
+    # Bahia). Presencial explicito so Bahia; hibrido explicito so
+    # Bahia ou polo tech de Santa Catarina. Sem modalidade
+    # declarada, passa para o tracker decidir.
     if _RE_PRESENCIAL.search(norm) and not _RE_REMOTO.search(norm) \
             and not _RE_BAHIA.search(norm):
+        return False
+    if _RE_HIBRIDO.search(norm) and not _RE_REMOTO.search(norm) \
+            and not _RE_BAHIA.search(norm) and not _RE_SC.search(norm):
         return False
     return True
 

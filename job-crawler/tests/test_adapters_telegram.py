@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from job_crawler.adapters_telegram import (
-    coletar_telegram, parse_telegram)
+    CANAIS_TELEGRAM, coletar_telegram, parse_telegram)
 from job_crawler.discovery import detectar_plataforma
 
 
@@ -130,6 +130,12 @@ def test_coletar_telegram_canal_fora_do_piloto_recusado():
 
 
 def test_discovery_detecta_canais_telegram():
+    assert len(CANAIS_TELEGRAM) == 9
+    for handle in CANAIS_TELEGRAM:
+        plataforma, suportada = detectar_plataforma(
+            f"https://t.me/s/{handle}")
+        assert plataforma == "telegram"
+        assert suportada is False
     for url in ("https://t.me/s/javascriptbrvagas",
                 "https://t.me/phpbrasilvagas"):
         plataforma, suportada = detectar_plataforma(url)
@@ -137,3 +143,37 @@ def test_discovery_detecta_canais_telegram():
         assert suportada is False
     # Link generico de Telegram em pagina de empresa nao vira fonte.
     assert detectar_plataforma("https://t.me/empresaexemplo") == (None, False)
+
+
+def test_modalidade_remoto_brasil_e_hibrido_sc():
+    # Remoto de qualquer lugar do Brasil passa, sem limitar a Bahia.
+    html = (
+        _msg(401, "Desenvolvedor React Senior\n"
+                  "Empresa em Sao Paulo, trabalho 100% remoto.")
+        + _msg(402, "Desenvolvedor Vue Pleno\n"
+                    "Hibrido em Florianopolis, Santa Catarina.")
+        + _msg(403, "Desenvolvedor Node Pleno\n"
+                    "Hibrido em Sao Paulo.")
+        + _msg(404, "Desenvolvedor PHP Senior\n"
+                    "Presencial em Joinville, Santa Catarina.")
+        + _msg(405, "Desenvolvedor Angular Pleno\n"
+                    "Presencial em Salvador, Bahia.")
+        + _msg(406, "Desenvolvedor TypeScript Senior\n"
+                    "Contratacao PJ, inicio imediato."))
+    vagas = parse_telegram(html, "javascriptbrvagas")
+    # 403 hibrido fora de BA/SC e 404 presencial fora da Bahia fora;
+    # 406 sem modalidade declarada passa para o tracker decidir.
+    assert [v.external_id for v in vagas] == [
+        "javascriptbrvagas:401", "javascriptbrvagas:402",
+        "javascriptbrvagas:405", "javascriptbrvagas:406"]
+
+
+def test_noticia_e_curso_com_vaga_fora():
+    html = (
+        _msg(501, "Ultimas vagas para o WordCamp Exemplo 2026!\n"
+                  "Evento de WordPress, garanta seu ingresso.")
+        + _msg(502, "Curso de React para desenvolvedor\n"
+                    "Vagas limitadas, inscreva-se.")
+        + _msg(503, "WordPress 9.0 e lancado\n"
+                    "Novidades da plataforma."))
+    assert parse_telegram(html, "javascriptbrvagas") == []
