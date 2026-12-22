@@ -3,10 +3,19 @@
 Este guia detalha as telas, as integrações opcionais e o agente diário.
 Para instalar o projeto, consulte o [README](../README.md).
 
+- [Tour do primeiro acesso](#o-tour-do-primeiro-acesso)
 - [Telas](#o-menu-tela-por-tela)
 - [Integrações](#configuração-opcional)
 - [Agente diário](#agente-diário)
 - [Problemas comuns](#problemas-comuns)
+
+## O tour do primeiro acesso
+
+No primeiro acesso, um tour de oito etapas mostra o caminho: perfil, busca,
+filtros, candidaturas, email e resultados. Termina em Vagas, pronto para a
+primeira busca. Avance, volte ou pule quando quiser;
+ele não abre sozinho de novo. Para rever, clique no ícone de **Configurações**,
+no topo, e em **Rever o tour do Job Tracker**.
 
 ## O menu, tela por tela
 

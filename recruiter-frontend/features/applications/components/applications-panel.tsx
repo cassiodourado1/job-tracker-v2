@@ -73,7 +73,10 @@ export function ApplicationsPanel({
 
   return (
     <div className="flex w-full flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div
+        data-tour="candidaturas"
+        className="flex flex-wrap items-end justify-between gap-4"
+      >
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl font-semibold">Candidaturas</h1>
           <p className="text-sm text-zinc-400">

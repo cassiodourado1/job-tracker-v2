@@ -64,7 +64,11 @@ export function SettingsForm({
     });
 
   return (
-    <section aria-labelledby="remetente" className={card}>
+    <section
+      data-tour="remetente"
+      aria-labelledby="remetente"
+      className={card}
+    >
       <div className="flex flex-col gap-1">
         <h2 id="remetente" className="text-lg font-semibold">
           Remetente
