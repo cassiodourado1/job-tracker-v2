@@ -130,7 +130,7 @@ def test_coletar_telegram_canal_fora_do_piloto_recusado():
 
 
 def test_discovery_detecta_canais_telegram():
-    assert len(CANAIS_TELEGRAM) == 9
+    assert len(CANAIS_TELEGRAM) == 23
     for handle in CANAIS_TELEGRAM:
         plataforma, suportada = detectar_plataforma(
             f"https://t.me/s/{handle}")
@@ -177,3 +177,14 @@ def test_noticia_e_curso_com_vaga_fora():
         + _msg(503, "WordPress 9.0 e lancado\n"
                     "Novidades da plataforma."))
     assert parse_telegram(html, "javascriptbrvagas") == []
+
+
+def test_meta_350_fontes_23_canais_telegram():
+    # Meta do Cassio (22/12/2026): 327 fontes + 23 Telegram = 350.
+    from job_crawler.adapters_telegram import CANAIS_TELEGRAM
+    from job_crawler.discovery import detectar_plataforma
+    assert len(CANAIS_TELEGRAM) == 23
+    assert len(set(CANAIS_TELEGRAM)) == 23
+    for handle in CANAIS_TELEGRAM:
+        assert detectar_plataforma(
+            f"https://t.me/s/{handle}") == ("telegram", False)

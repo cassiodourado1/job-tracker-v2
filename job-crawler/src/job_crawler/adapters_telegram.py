@@ -8,7 +8,7 @@ dia, a fonte soma todos os canais publicos brasileiros de vagas com
 previa legivel que o filtro forte segura: meuhomevagas, empregostec,
 vagasbrti, vagaumdev, valoreivagas, cafeinavagas e empregobahia.
 Fora, documentado: wpbrasil (noticia/evento WordPress, falso positivo
-"vagas para o WordCamp"), canalbrasilcode (curso/conteudo) e
+"vagas para o WordCamp"), canalbrasilcode entra na expansao de 23 (vagas encaminhadas com sinal de vaga; curso cai no filtro) e
 grupoclubedevagas (spam adulto ativo em 22/12/2026); grupo sem previa
 publica fica fora: nada de join, conta dedicada ou bypass.
 
@@ -56,6 +56,13 @@ CANAIS_TELEGRAM = (
     "javascriptbrvagas", "phpbrasilvagas", "meuhomevagas",
     "empregostec", "vagasbrti", "vagaumdev", "valoreivagas",
     "cafeinavagas", "empregobahia",
+    # Meta de 350 fontes (327 + 23 Telegram), 22/12/2026: canais
+    # publicos de vaga com previa legivel testados um a um.
+    "vagasbackend", "vagastibahia", "vagastechrn",
+    "canalbrasilcode", "infovagas_ti", "vagasux", "pythonbrasil",
+    "bneempregos", "riovagasrj", "horadoempregodf",
+    "empregos_pernambuco", "maisvagases", "vagassp1",
+    "empregosbrasiliadf",
 )
 JANELA_DIAS = 10
 MAX_PAGINAS_TELEGRAM = 5   # 5 x ~20 msgs; para antes ao cobrir a janela

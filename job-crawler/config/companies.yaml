@@ -386,7 +386,7 @@ companies:
   # t.me/s, sem login; piloto de 18 canais + expansao aprovada no mesmo
   # dia. Adaptador em adapters_telegram.py, janela de 10 dias por
   # datetime, filtro forte pre-staging. Fora: wpbrasil (noticia/evento),
-  # canalbrasilcode (curso/conteudo), grupoclubedevagas (spam).
+  # grupoclubedevagas (spam). Meta 350 fontes: 327 + 23 Telegram.
   - {name: "JavaScript Brasil Vagas", url: "https://t.me/s/javascriptbrvagas"}
   - {name: "PHP Brasil Vagas", url: "https://t.me/s/phpbrasilvagas"}
   - {name: "MeuHome Vagas", url: "https://t.me/s/meuhomevagas"}
@@ -396,6 +396,20 @@ companies:
   - {name: "Valorei Vagas", url: "https://t.me/s/valoreivagas"}
   - {name: "Cafeina Vagas", url: "https://t.me/s/cafeinavagas"}
   - {name: "Emprego Bahia", url: "https://t.me/s/empregobahia"}
+  - {name: "Vagas Backend", url: "https://t.me/s/vagasbackend"}
+  - {name: "Vagas TI Bahia", url: "https://t.me/s/vagastibahia"}
+  - {name: "Vagas Tech Remotas", url: "https://t.me/s/vagastechrn"}
+  - {name: "Canal Brasil Code", url: "https://t.me/s/canalbrasilcode"}
+  - {name: "Infovagas TI", url: "https://t.me/s/infovagas_ti"}
+  - {name: "Vagas UX", url: "https://t.me/s/vagasux"}
+  - {name: "Python Brasil", url: "https://t.me/s/pythonbrasil"}
+  - {name: "BNE Empregos", url: "https://t.me/s/bneempregos"}
+  - {name: "Blog do Trabalho RJ", url: "https://t.me/s/riovagasrj"}
+  - {name: "Hora do Emprego DF", url: "https://t.me/s/horadoempregodf"}
+  - {name: "Empregos Pernambuco", url: "https://t.me/s/empregos_pernambuco"}
+  - {name: "Mais Vagas ES", url: "https://t.me/s/maisvagases"}
+  - {name: "Vagas de Empregos SP", url: "https://t.me/s/vagassp1"}
+  - {name: "Empregos em Brasilia", url: "https://t.me/s/empregosbrasiliadf"}
   # Dextra Digital no Workable (adaptador ja existente, so semente).
   - {name: "Dextra Digital", url: "https://apply.workable.com/dextra"}
   - {name: "Craf Tech", url: "https://jobs.quickin.io/craftech/jobs"}
