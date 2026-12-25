@@ -17,6 +17,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from .adapters_telegram import CANAIS_TELEGRAM
 from .extractors import dominio_registravel, extrair_html
 from .http_client import (BlockedError, FalhaTemporaria, PoliteClient,
                           ResponseTooLargeError)
@@ -55,6 +56,12 @@ PLATAFORMAS: dict[str, tuple[list[str], bool]] = {
     "github-vagas": (["github.com/frontendbr/vagas",
                       "github.com/backend-br/vagas",
                       "github.com/velrino/jobs"], False),
+    # Canais publicos de vagas no Telegram (22/12/2026, piloto com
+    # 18 canais + expansao no mesmo dia): so os canais aprovados em
+    # adapters_telegram.CANAIS_TELEGRAM, nunca t.me generico, para
+    # link de Telegram em pagina de empresa nao virar fonte.
+    "telegram": ([f"t.me/{h}" for h in CANAIS_TELEGRAM] +
+                  [f"t.me/s/{h}" for h in CANAIS_TELEGRAM], False),
     # ATS externos sem adaptador no crawler: registrar como covered
     # para nao contar a landing da empresa como site proprio nem
     # coletar duplicado (evidencia 17/12/2026: Bluesoft/RHGestor,
