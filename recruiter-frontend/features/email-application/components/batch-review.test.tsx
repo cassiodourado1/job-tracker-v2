@@ -102,6 +102,24 @@ beforeEach(() => {
 });
 
 describe("BatchReview", () => {
+  it("com o Gmail ligado, a revisão diz que o envio é real, não simulado", async () => {
+    vi.mocked(actions.loadEmailSetupAction).mockResolvedValue({
+      status: "ok",
+      data: { ...setup, transportMode: "gmail" },
+    });
+    render(
+      <BatchReview
+        profileId="perfil"
+        ads={ads}
+        onRemove={vi.fn()}
+        onSent={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText(/Envio real pelo Gmail/)).toBeTruthy();
+    expect(screen.queryByText(/Envio simulado/)).toBeNull();
+  });
+
   it("usa o modelo do lote, salvo na vaga em que você escolheu outro", async () => {
     vi.mocked(actions.previewBatchAction).mockResolvedValue({
       status: "ok",

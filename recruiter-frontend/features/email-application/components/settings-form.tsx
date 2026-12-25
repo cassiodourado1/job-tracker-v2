@@ -2,7 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { BODY_VARIABLES, MAX_DAILY_LIMIT } from "@recruit/shared";
-import type { DailyBalance, EmailSettings } from "@recruit/shared";
+import type {
+  DailyBalance,
+  EmailSettings,
+  EmailTransportMode,
+} from "@recruit/shared";
 import { Field } from "@/components/field";
 import { saveSettingsAction } from "@/features/email-application/actions";
 import {
@@ -14,17 +18,20 @@ import {
   primaryButton,
 } from "@/features/email-application/components/styles";
 import { VariableField } from "@/features/email-application/components/variable-field";
+import { transportModeText } from "@/features/email-application/labels";
 
 export function SettingsForm({
   profileId,
   profileName,
   settings,
   balance,
+  transportMode,
 }: {
   profileId: string;
   profileName: string;
   settings: EmailSettings | null;
   balance: DailyBalance;
+  transportMode?: EmailTransportMode;
 }) {
   const [senderName, setSenderName] = useState(
     settings?.senderName ?? profileName,
@@ -75,7 +82,7 @@ export function SettingsForm({
         </h2>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
           {settings
-            ? `Saldo de hoje: ${balance.remaining} de ${balance.limit}. Envio simulado não conta.`
+            ? `Saldo de hoje: ${balance.remaining} de ${balance.limit}. ${transportModeText(transportMode)}`
             : "Nenhuma conta é conectada aqui. Estes dados só montam a mensagem."}
         </p>
       </div>

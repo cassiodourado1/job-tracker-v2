@@ -4,10 +4,28 @@ import type {
   EmailBlockReason,
   EmailItemState,
   EmailTemplate,
+  EmailTransportMode,
   EmailVariable,
   ResumeFile,
   TemplateLanguage,
 } from "@recruit/shared";
+
+/**
+ * A frase do modo de envio, igual na revisão e nas configurações. Com o
+ * Gmail ligado, dizer "simulado" faria a pessoa confirmar achando que nada
+ * sai; com a configuração incompleta, nada sai e a vaga fica na fila.
+ */
+export function transportModeText(
+  mode: EmailTransportMode | undefined,
+): string {
+  if (mode === "gmail") {
+    return "Envio real pelo Gmail: ao confirmar, cada mensagem sai da sua conta e a candidatura fica registrada como aplicada.";
+  }
+  if (mode === "gmail_incompleto") {
+    return "Envio pelo Gmail ligado, mas a configuração está incompleta: nada sai e as vagas ficam na fila até corrigir o .env e reiniciar o backend.";
+  }
+  return "Envio simulado: nenhuma mensagem sai deste computador e o simulado não gasta o limite do dia.";
+}
 
 export const LANGUAGE_LABELS: Record<TemplateLanguage, string> = {
   pt: "Português",
