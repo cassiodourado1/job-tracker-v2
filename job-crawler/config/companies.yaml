@@ -499,3 +499,13 @@ companies:
   - {name: "RD Station", url: "https://job-boards.greenhouse.io/rdstation"}
   - {name: "Wilson Sons", url: "https://wilsonsons.gupy.io/"}
   - {name: "Suzano", url: "https://suzano.gupy.io/"}
+  - {name: "Zallpy", url: "https://zallpy.inhire.app/vagas"}
+  - {name: "Framework Digital", url: "https://frameworkdigital.inhire.app/vagas"}
+  - {name: "Jump Tecnologia", url: "https://jump.inhire.app/vagas"}
+  - {name: "Programmers", url: "https://programmers.inhire.app/vagas"}
+  - {name: "Mazzatech", url: "https://mazzatech.inhire.app/vagas"}
+  - {name: "MTP Brasil", url: "https://mtpbrasil.gupy.io/"}
+  - {name: "BIP Brasil", url: "https://vemprabip.gupy.io/"}
+  - {name: "DBServer", url: "https://db.gupy.io/"}
+  - {name: "Keep Simple", url: "https://keepsimple.gupy.io/"}
+  - {name: "Diagonal", url: "https://sejadiagonal.gupy.io/"}
