@@ -464,3 +464,48 @@ companies:
   - {name: "Cognitivo.ai", url: "https://cognitivo.ai/vagas/"}
   - {name: "Distrito AI Factory", url: "https://jobs.quickin.io/distrito/jobs"}
   - {name: "Portal Telemedicina", url: "https://portaltelemedicina.vagas.solides.com.br"}
+  # Expansao 30/12/2026: volume nacional + Bahia + Drupal/WP (validadas HTTP 200)
+  - {name: "Agencia Mestre", url: "https://agenciamestre.vagas.solides.com.br/"}
+  - {name: "Echodata", url: "https://echodata.vagas.solides.com.br"}
+  - {name: "Piperun", url: "https://crmpiperun.vagas.solides.com.br/"}
+  - {name: "Social S.A.", url: "https://socialsa.vagas.solides.com.br/"}
+  - {name: "Uappi", url: "https://uappicarreiras.vagas.solides.com.br/"}
+  - {name: "WebContinental", url: "https://webcontinental.vagas.solides.com.br/"}
+  - {name: "Bee Delivery", url: "https://beedelivery.vagas.solides.com.br/"}
+  - {name: "Datarisk", url: "https://jobs.quickin.io/datarisk/jobs"}
+  - {name: "Keyrus Brasil", url: "https://jobs.keyrus.com.br"}
+  - {name: "Donuz", url: "https://donuz.com.br/trabalhe-conosco/"}
+  - {name: "eTag Digital", url: "https://etagdigital.com/carreiras/"}
+  - {name: "NerdWeb", url: "https://nerdweb.com.br/trabalhe-conosco.html"}
+  - {name: "Wave Commerce", url: "https://www.wavecommerce.com.br/vagas-abertas"}
+  - {name: "Followize", url: "https://followize.com.br/carreiras/"}
+  - {name: "Pipefy", url: "https://www.pipefy.com/careers/"}
+  - {name: "Eduzz", url: "https://www.eduzz.com/trabalhe-conosco"}
+  - {name: "Sydle", url: "https://www.sydle.com/carreiras"}
+  - {name: "StreamShop", url: "https://www.streamshop.com.br/carreiras"}
+  - {name: "Kamino", url: "https://people.kamino.com.br/carreiras"}
+  - {name: "Woovi", url: "https://woovi.com/en/careers/"}
+  - {name: "Code7", url: "https://code7.com/beacoder"}
+  - {name: "Desk Manager", url: "https://www.deskmanager.com.br/en/careers/"}
+  - {name: "Sankhya", url: "https://www.sankhya.com.br/trabalhe-conosco/"}
+  - {name: "Senior Sistemas", url: "https://site.senior.com.br/carreiras/"}
+  - {name: "Shopee Brasil", url: "https://careers.shopee.com.br"}
+  - {name: "Open System Tecnologia", url: "https://opensystem.vagas.solides.com.br/"}
+  - {name: "Cubos Tecnologia", url: "https://cubos.inhire.app/"}
+  - {name: "Sanar", url: "https://sanarmed.com/carreiras/"}
+  - {name: "Atakarejo", url: "https://atakarejo.jobs.recrut.ai/"}
+  - {name: "AE Digital", url: "https://ae.digital/institucional/vagas/"}
+  - {name: "Agencia Segundo", url: "https://segundo.vagas.solides.com.br/"}
+  - {name: "RD Station", url: "https://job-boards.greenhouse.io/rdstation"}
+  - {name: "Wilson Sons", url: "https://wilsonsons.gupy.io/"}
+  - {name: "Suzano", url: "https://suzano.gupy.io/"}
+  - {name: "Zallpy", url: "https://zallpy.inhire.app/vagas"}
+  - {name: "Framework Digital", url: "https://frameworkdigital.inhire.app/vagas"}
+  - {name: "Jump Tecnologia", url: "https://jump.inhire.app/vagas"}
+  - {name: "Programmers", url: "https://programmers.inhire.app/vagas"}
+  - {name: "Mazzatech", url: "https://mazzatech.inhire.app/vagas"}
+  - {name: "MTP Brasil", url: "https://mtpbrasil.gupy.io/"}
+  - {name: "BIP Brasil", url: "https://vemprabip.gupy.io/"}
+  - {name: "DBServer", url: "https://db.gupy.io/"}
+  - {name: "Keep Simple", url: "https://keepsimple.gupy.io/"}
+  - {name: "Diagonal", url: "https://sejadiagonal.gupy.io/"}
